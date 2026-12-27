@@ -247,7 +247,10 @@ func serve(w http.ResponseWriter, r *http.Request, g, v string, p []string) {
 		case "log":
 			podLogs(w, r, n, nm)
 			return
-		case "exec", "attach":
+		case "attach":
+			fail(w, bad("attach is not supported; use logs or exec"))
+			return
+		case "exec":
 			podExec(w, r, n, nm)
 			return
 		case "scale":

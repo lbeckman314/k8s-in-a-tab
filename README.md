@@ -17,7 +17,7 @@ browser or on a phone.
 It needs Linux, root and cgroups v2, so a privileged container is the easiest place:
 
 ```sh
-KUBECTL=$(which kubectl) test/docker.sh   # needs Go, Docker, and kubectl on Linux
+KUBECTL=$(which kubectl) test/docker.sh   # needs Go, Docker, and a static kubectl on Linux
 ```
 
 In WebAssembly, with Node.js 24, `mkfs.ext4`, and kubectl and an image for `linux/arm64`:
@@ -44,6 +44,7 @@ There, it is ready within about a second, and uses about 14 MiB after a first jo
 | Saved state | Objects are kept in memory, and gone after a restart |
 | Images | Read from archives (`docker save`), not from registries |
 | Admission webhooks, network policies, quotas | Not applied |
+| `kubectl attach`, and `kubectl run -i` | Refused; `kubectl logs` and `kubectl exec -it` work |
 | More than one node | No |
 
 It has not been through Kubernetes' conformance tests.

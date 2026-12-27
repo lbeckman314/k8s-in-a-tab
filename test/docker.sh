@@ -24,7 +24,9 @@ k create job bad --image=$IMAGE -- sh -c 'exit 4' >/dev/null; sleep 3
 is "a failing job reports its exit code" "$(k get pods -l job-name=bad -o 'jsonpath={.items[0].status.containerStatuses[0].state.terminated.exitCode}')" 4
 k apply -f - < test/web.yaml >/dev/null
 k rollout status deploy/web --timeout=30s >/dev/null
-is "a service answers by name" "$(k run c --image=$IMAGE --restart=Never --rm -i --quiet -- wget -qO- http://web)" "hello from a config map"
+k run c --image=$IMAGE --restart=Never -- wget -qO- http://web >/dev/null
+k wait --for=jsonpath='{.status.phase}'=Succeeded pod/c --timeout=30s >/dev/null
+is "a service answers by name" "$(k logs c)" "hello from a config map"
 is "a node port answers" "$(docker exec "$NAME" wget -qO- http://127.0.0.1:30080)" "hello from a config map"
 is "exec works" "$(k exec deploy/web -c web -- cat /data/sub/x)" prepared
 k delete -f - --timeout=30s < test/web.yaml >/dev/null

@@ -12,4 +12,9 @@ jobs:
     - uses: actions/setup-go@v6
       with: {go-version-file: go.mod}
     - run: test -z "$(gofmt -l .)" && go vet ./...
-    - run: KUBECTL=$(which kubectl) test/docker.sh
+    # The runner's own kubectl needs OpenSSL, which the test's container doesn't have.
+    - run: |
+        curl -fsSLo "$RUNNER_TEMP/kubectl" https://dl.k8s.io/release/v1.37.4/bin/linux/amd64/kubectl
+        echo "dbb78632a3ce9f64c5dbe98bf4200d3063ef67f806745cdf95caf0e1497f4ca8  $RUNNER_TEMP/kubectl" | sha256sum -c
+        chmod +x "$RUNNER_TEMP/kubectl"
+    - run: KUBECTL="$RUNNER_TEMP/kubectl" test/docker.sh
