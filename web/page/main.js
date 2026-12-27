@@ -434,7 +434,7 @@ function setUpK9s(vm) {
     bar.removeAttribute("value"); // moves, until something comes
     detail.textContent = `About ${Math.round(K9S_BYTES / 1e6)} MB, the first time`;
     picture.hidden = box.hidden = bar.hidden = detail.hidden = false;
-    drawing = startLoading(picture, () => !visible("k9s") || covered(), "k9s", box);
+    drawing = startLoading(picture, () => !visible("k9s") || covered(), box);
     if (!k9s) {
       k9s = {};
       const opened = openTerminal($("k9s"), { fontSize: phone.matches ? 12 : 13 });
