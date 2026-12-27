@@ -260,6 +260,7 @@ async function crash() {
   await first.until("the diagram has things to start", () => document.querySelector("#diagram-view .map-empty button")?.checkVisibility());
   const same = await pills("diagram");
   await first.tab("events");
+  await first.until("the events have things to start", () => document.querySelector("#events-view .map-empty button")?.checkVisibility());
   first.report(await pills("events") === same, "which are in the same places among the events");
   await first.page.click('#events-view [data-run*="job.yaml"]');
   await first.until("the events have something to start", () => /Created pod: count-/.test(document.getElementById("events-view").innerText));
