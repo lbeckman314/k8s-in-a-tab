@@ -172,6 +172,13 @@ async function visit(size) {
   await page.evaluate(() => demo.term.input("exit\r"));
   await until("a shell that ends is followed by a new one", shows, ["term", "Here is a new one"]);
 
+  await page.locator("#dog button").dispatchEvent("click");
+  await until("the dog can be petted", () => document.querySelector("#dog span").textContent === "♥");
+  await page.locator("#terminal textarea").first().dispatchEvent("keydown", { key: "Shift" });
+  await until("and goes to the corner to sleep once somebody types", () => {
+    const [dog, floor] = ["#dog button", "#dog"].map((s) => document.querySelector(s).getBoundingClientRect());
+    return document.querySelector("#dog span").textContent === "z" && dog.right > floor.right - 3;
+  });
   await tab("k9s");
   await until("K9s' download shows how far it is", () => /^\d+ of about \d+ MB/.test(document.querySelector("#k9s-wait small").textContent) && document.querySelector("#k9s-wait progress").value > 0);
   await until("K9s lists the pods", shows, ["k9s", "READY"]);

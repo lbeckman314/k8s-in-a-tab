@@ -122,6 +122,14 @@ button:focus-visible, .icon-button:focus-visible, #splitter:focus-visible { outl
 #try-again[hidden], #start-over[hidden] { display: none; }
 #start-over { color: var(--bar-fg); border-color: var(--bar-line); background: transparent; }
 
+/* The dog (dog.js), and its ball: only the dog itself takes clicks */
+#dog { position: fixed; z-index: 3; height: 0; transition: top .25s; pointer-events: none; } #dog[hidden], #dog [hidden] { display: none; }
+#dog button { position: absolute; left: 0; bottom: 0; padding: 0; border: 0; border-radius: 6px; background: none; pointer-events: auto; cursor: pointer; touch-action: manipulation; }
+#dog canvas { display: block; width: 48px; height: 36px; image-rendering: pixelated; }
+#dog i { position: absolute; left: -5px; bottom: 0; width: 9px; height: 9px; background: #e5484d; box-shadow: inset 3px 3px #ff8a80; }
+#dog span { position: absolute; bottom: 34px; color: #ff8a80; font: 700 .95rem ui-monospace, monospace; opacity: 0; animation: float 1.1s ease-out; }
+@keyframes float { from { opacity: 1; } to { opacity: 0; translate: 6px -18px; } }
+
 /* The pill at the bottom of the terminal: it fills up as the machine loads, goes
    once it has started, and later has other short messages */
 #toast {
@@ -390,7 +398,7 @@ dialog details { margin-top: 0; } #how > summary { margin-right: 2rem; font-size
 #k9s { position: absolute; inset: .5rem .35rem .25rem .6rem; touch-action: pinch-zoom; }
 #k9s-wait { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; padding: 1.5rem; text-align: center; color: var(--term-fg); background: var(--term); font-size: .9rem; }
 #k9s-wait[hidden], #k9s-wait [hidden] { display: none; } #k9s-wait p { margin: 0; }
-#k9s-wait canvas { position: absolute; inset: 0; width: 100%; height: 100%; } #k9s-wait div { flex: 1 1 0; min-height: 0; max-height: 25rem; width: 100%; } #k9s-wait > :not(canvas) { position: relative; } #k9s-wait div:not([hidden]) ~ small { margin-bottom: clamp(0rem, 6vh, 4rem); }
+#k9s-wait canvas { position: absolute; inset: 0; width: 100%; height: 100%; } #k9s-wait div { flex: 1 1 0; min-height: 0; max-height: 25rem; width: 100%; } #k9s-wait > :not(canvas) { position: relative; } #k9s-wait :is(p, small):not([hidden]) { background: var(--term); box-shadow: 0 0 .5rem .45rem var(--term); } #k9s-wait div:not([hidden]) ~ small { margin-bottom: clamp(0rem, 6vh, 4rem); }
 #k9s-wait progress { width: min(21rem, 80%); height: .55rem; margin-top: .3rem; border: 0; border-radius: 999px; overflow: hidden; -webkit-appearance: none; appearance: none; accent-color: var(--accent); background: rgb(255 255 255 / .16); }
 #k9s-wait progress::-webkit-progress-bar { background: transparent; } #k9s-wait progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; transition: width .3s; } #k9s-wait progress::-moz-progress-bar { background: var(--accent); }
 #k9s-wait progress:not([value])::before { content: ""; display: block; width: 30%; height: 100%; border-radius: 999px; background: var(--accent); animation: along 1.4s ease-in-out infinite alternate; } @keyframes along { from { translate: 0; } to { translate: 233%; } }

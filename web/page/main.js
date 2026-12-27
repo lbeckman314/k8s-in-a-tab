@@ -10,7 +10,8 @@ import { setUpImages } from "./images.js";
 import { forget, keep } from "./state.js";
 import { setUpEvents } from "./events.js";
 import { BASICS, CHAOS, CLEAR, colored, commandOf, EXAMPLES } from "./examples.js";
-import { paw, startLoading } from "./loading.js";
+import { startDog } from "./dog.js";
+import { startLoading } from "./loading.js";
 import { download, fetchSteadily, get, reloadForIsolation, report, startAfresh, startWorker } from "./machine.js";
 import { setUpMetrics } from "./metrics.js";
 
@@ -208,6 +209,40 @@ function setUpViews() {
 }
 const visible = (view) => $("side").dataset.view === view && (phone.matches ? root.dataset.view === view : root.dataset.panel !== "hidden");
 
+// The dog walks along the bottom of the terminal; on phones on top of the keys there,
+// and of K9s' while that loads
+function setUpDog() {
+  let dog = null, soon;
+  const floor = () => {
+    const pill = $("toast"); // it walks on top of a message, not over it
+    if (!pill.hidden && (phone.matches ? root.dataset.view === "terminal" && !root.hasAttribute("data-typing") : !$("loading").hidden)) {
+      const { left, right, top } = pill.getBoundingClientRect();
+      if (right - left > 130) return { left: left + 12, right: right - 12, bottom: top + 1 };
+    }
+    if (!phone.matches) { const { left, right, bottom } = document.querySelector(".term-box").getBoundingClientRect(); return { left: left + 8, right: right - 8, bottom }; }
+    if (root.hasAttribute("data-typing")) return null;
+    const over = root.dataset.view === "terminal" ? ($("tmux-keys").getClientRects().length ? $("tmux-keys") : document.querySelector(".commands"))
+      : visible("k9s") && !$("k9s-wait").hidden ? $("k9s-keys") : null;
+    if (!over?.getClientRects().length) return null;
+    const { left, right, top } = over.getBoundingClientRect();
+    return { left: left + 18, right: right - 18, bottom: top + 1 };
+  };
+  const box = $("dog-stays");
+  box.checked = kept.get("dog") !== "off";
+  const set = () => {
+    dog?.stop();
+    dog = box.checked ? startDog($("dog"), floor) : null;
+  };
+  box.onchange = () => { kept.set("dog", box.checked ? null : "off"); set(); };
+  set();
+  $("terminal").addEventListener("keydown", () => dog?.rest(), true);
+  // it stays up a while once the machine is there
+  new MutationObserver(() => {
+    clearTimeout(soon);
+    if ($("loading").hidden) soon = setTimeout(() => dog?.rest(), 30000);
+  }).observe($("loading"), { attributes: true, attributeFilter: ["hidden"] });
+}
+
 const FONT = { default: 14, min: 8, max: 28 };
 function setUpFontSize(fit) {
   const show = () => {
@@ -399,7 +434,7 @@ function setUpK9s(vm) {
     bar.removeAttribute("value"); // moves, until something comes
     detail.textContent = `About ${Math.round(K9S_BYTES / 1e6)} MB, the first time`;
     picture.hidden = box.hidden = bar.hidden = detail.hidden = false;
-    drawing = startLoading(picture, () => !visible("k9s") || covered(), paw, box);
+    drawing = startLoading(picture, () => !visible("k9s") || covered(), "k9s", box);
     if (!k9s) {
       k9s = {};
       const opened = openTerminal($("k9s"), { fontSize: phone.matches ? 12 : 13 });
@@ -514,6 +549,7 @@ async function main() {
   setUpThemes();
   setUpPanel();
   setUpViews();
+  setUpDog();
   setUpDialogs();
   setUpKeyboard();
   const diagram = setUpDiagram($("diagram-view"), { run, toast, visible: () => visible("diagram"), showTerminal: () => showView("terminal") });
