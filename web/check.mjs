@@ -31,7 +31,7 @@ async function open(size) {
       const start = Date.now(), ok = await page.waitForFunction(fn, arg, { timeout }).then(() => true, () => false);
       report(ok, `${what}, in ${((Date.now() - start) / 1000).toFixed(1)} s`);
       if (!ok) {
-        console.log(await page.evaluate(() => [document.getElementById("toast-text")?.innerText, document.getElementById("error-text")?.innerText].join(" | ")));
+        console.log(await page.evaluate(() => [document.getElementById("toast-text")?.innerText, document.getElementById("error-text")?.innerText, document.querySelector(".kw-body")?.innerText.slice(0, 600)].join(" | ")));
         throw new Error(`${size}: ${what}`);
       }
     };

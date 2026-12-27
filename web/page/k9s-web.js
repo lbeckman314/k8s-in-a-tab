@@ -116,8 +116,9 @@ export function setUpK9sWeb(view, { run, toast, showTerminal, visible }) {
     const pre = body.firstChild;
     (async () => {
       while (top() === screen) {
+        let failed = true;
         if (visible() && !document.hidden) {
-          const said = await read().catch((err) => err.message), end = body.scrollTop + body.clientHeight > body.scrollHeight - 30;
+          const said = await read().then((s) => { failed = false; return s; }, (err) => err.message), end = body.scrollTop + body.clientHeight > body.scrollHeight - 30;
           if (top() !== screen) return;
           if (screen.text !== said) {
             const first = screen.text === null;
@@ -126,8 +127,8 @@ export function setUpK9sWeb(view, { run, toast, showTerminal, visible }) {
             if (every && (end || first)) body.scrollTop = body.scrollHeight;
           }
         }
-        if (!every) return;
-        await new Promise((resolve) => setTimeout(resolve, every));
+        if (!every && !failed) return;
+        await new Promise((resolve) => setTimeout(resolve, every || 2000));
       }
     })();
   }
