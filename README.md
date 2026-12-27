@@ -99,7 +99,28 @@ the cluster in your browser, which keeps it for after a reload.
 Outside of a browser, an administrator can do the same while the cluster runs:
 `curl -T nginx.tar -X POST https://127.0.0.1:6443/images`, with the token and certificate of the kubeconfig.
 
-## This or Tabernetes?
+## Alternatives
+
+This is a small stand-in for Kubernetes, to try things in and to show them: one machine, 384 MiB of
+memory, nothing that lasts longer than your browser's storage, and no network to the outside. If that
+doesn't fit:
+
+| If you need | Look at |
+| --- | --- |
+| Real Kubernetes, in a browser tab | [Tabernetes](https://github.com/jkroepke/tabernetes), compared below |
+| Animated or interactive Kubernetes lessons in a page of your own | [Webernetes](https://github.com/ngrok/webernetes), a partial port of Kubernetes to TypeScript. Its images are written in TypeScript; it doesn't run real ones |
+| A real cluster to practise on, with nothing to install | [Killercoda](https://killercoda.com) or [iximiuz Labs](https://labs.iximiuz.com): virtual machines on their servers, free up to a point, with an account |
+| A real cluster on your own computer, or in CI | [kind](https://kind.sigs.k8s.io), [k3d](https://k3d.io) or [minikube](https://minikube.sigs.k8s.io) |
+| Thousands of nodes, to test a scheduler or a controller | [KWOK](https://kwok.sigs.k8s.io), which simulates them beside a real API server |
+| One container in a page, without Kubernetes | [container2wasm](https://github.com/container2wasm/container2wasm), which turns an image into WebAssembly |
+| Linux in a page, for x86 programs | [WebVM](https://github.com/leaningtech/webvm), which can also reach the internet through Tailscale |
+| Bioinformatics tools in a page | [sandbox.bio](https://sandbox.bio), with tutorials |
+| Workflows in a page | [The nf-ga4gh demo](https://nextflow-io.github.io/nf-ga4gh/): Nextflow and a GA4GH TES server, on the same unkernel as this |
+| Anything in production | A Kubernetes that has passed the [conformance tests](https://www.cncf.io/training/certification/software-conformance/) |
+
+From their documentation, in December 2026.
+
+### This or Tabernetes?
 
 [Tabernetes](https://github.com/jkroepke/tabernetes) also runs Kubernetes in a browser tab, from the
 other end: it compiles the real API server, controllers and scheduler, with a few changes, to WebAssembly, and gives each
@@ -109,7 +130,7 @@ other programs.
 **Use Tabernetes if you want**
 
 - real Kubernetes, with all that it does,
-- images straight from Docker Hub,
+- images from Docker Hub, by name,
 - nodes that are machines of their own, network policies, or a package to put a cluster in a page of your own.
 
 **Use k8s in a tab if you want**
@@ -124,7 +145,7 @@ other programs.
 | --- | --- | --- |
 | Control plane | The real one | A reimplementation, about 10 MB with its Linux |
 | A pod | A Linux of its own | Processes in one shared Linux |
-| Images | From registries | From files: drop what `docker save` wrote on the page |
+| Images | From registries, through a mirror that lets web pages read it | From files: drop what `docker save` wrote on the page |
 | After a reload | The cluster is still there, its pods start again | The same |
 | Nodes | Each tab, and machines with Docker | Simulated, in one Linux |
 | Outside of a browser | Not described | One program for Linux |
