@@ -39,7 +39,7 @@
             </div>
           </div>
         </div>
-        <p class="hint">A small reimplementation, not tested for conformance. For the real Kubernetes in a tab, see <a href="https://github.com/jkroepke/tabernetes" target="_blank" rel="noopener">Tabernetes</a>.</p>
+        <p class="hint">A small reimplementation: it passes most of <a href="https://github.com/lbeckman314/k8s-in-a-tab#kubernetes-conformance-tests" target="_blank" rel="noopener">Kubernetes' conformance tests</a>, and leaves out what the others need. For the real Kubernetes in a tab, see <a href="https://github.com/jkroepke/tabernetes" target="_blank" rel="noopener">Tabernetes</a>.</p>
       </details>
 
       <h3>Start here</h3>
@@ -194,7 +194,7 @@ docker save --platform linux/arm64 nginx:alpine -o nginx.tar</code></pre>
         <div id="k9s-web" hidden></div>
         <div class="k9s-box">
           <div id="k9s"></div>
-          <div id="k9s-wait"><p>K9s starts once the machine is ready.</p><button type="button" class="primary" hidden>Start K9s</button></div>
+          <div id="k9s-wait"><canvas aria-hidden="true" hidden></canvas><div hidden></div><p>K9s starts once the machine is ready.</p><progress max="1" aria-label="Loading K9s" hidden></progress><small hidden></small><button type="button" class="primary" hidden>Start K9s</button></div>
         </div>
         <div id="k9s-keys" role="toolbar" aria-label="K9s">
           <button type="button" data-keys="&#27;" title="Back (Esc)" aria-label="Back (Esc)"><svg class="icon" aria-hidden="true"><use href="icons.svg#arrow-left"/></svg><span>Back</span></button>

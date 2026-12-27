@@ -173,6 +173,7 @@ async function visit(size) {
   await until("a shell that ends is followed by a new one", shows, ["term", "Here is a new one"]);
 
   await tab("k9s");
+  await until("K9s' download shows how far it is", () => /^\d+ of about \d+ MB/.test(document.querySelector("#k9s-wait small").textContent) && document.querySelector("#k9s-wait progress").value > 0);
   await until("K9s lists the pods", shows, ["k9s", "READY"]);
   await fits("K9s");
   await page.evaluate(() => demo.k9s.input(":quit\r"));

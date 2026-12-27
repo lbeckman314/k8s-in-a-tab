@@ -390,12 +390,17 @@ dialog details { margin-top: 0; } #how > summary { margin-right: 2rem; font-size
 #k9s { position: absolute; inset: .5rem .35rem .25rem .6rem; touch-action: pinch-zoom; }
 #k9s-wait { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; padding: 1.5rem; text-align: center; color: var(--term-fg); background: var(--term); font-size: .9rem; }
 #k9s-wait[hidden], #k9s-wait [hidden] { display: none; } #k9s-wait p { margin: 0; }
+#k9s-wait canvas { position: absolute; inset: 0; width: 100%; height: 100%; } #k9s-wait div { flex: 1 1 0; min-height: 0; max-height: 25rem; width: 100%; } #k9s-wait > :not(canvas) { position: relative; } #k9s-wait div:not([hidden]) ~ small { margin-bottom: clamp(0rem, 6vh, 4rem); }
+#k9s-wait progress { width: min(21rem, 80%); height: .55rem; margin-top: .3rem; border: 0; border-radius: 999px; overflow: hidden; -webkit-appearance: none; appearance: none; accent-color: var(--accent); background: rgb(255 255 255 / .16); }
+#k9s-wait progress::-webkit-progress-bar { background: transparent; } #k9s-wait progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; transition: width .3s; } #k9s-wait progress::-moz-progress-bar { background: var(--accent); }
+#k9s-wait progress:not([value])::before { content: ""; display: block; width: 30%; height: 100%; border-radius: 999px; background: var(--accent); animation: along 1.4s ease-in-out infinite alternate; } @keyframes along { from { translate: 0; } to { translate: 233%; } }
+#k9s-wait p ~ small { color: var(--term-fg); opacity: .75; font-variant-numeric: tabular-nums; }
 #k9s-wait .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .k9s-top { flex: none; padding: .5rem .6rem .35rem; }
-.k9s-top button { color: var(--bar-fg); border-color: rgb(255 255 255 / .25); background: transparent; } .k9s-top [aria-pressed="true"] { background: rgb(255 255 255 / .16); color: #fff; }
+.k9s-top .segments button { color: var(--bar-fg); border-color: rgb(255 255 255 / .25); background: transparent; } .k9s-top .segments [aria-pressed="true"] { background: rgb(255 255 255 / .16); color: #fff; }
 /* its web view */
 .k9s-box[hidden], #k9s-web[hidden], #k9s-web [hidden] { display: none; }
-#k9s-view[data-mode="web"] { background: var(--bg); } #k9s-view[data-mode="web"] .k9s-top button { color: var(--muted); border-color: var(--line); } #k9s-view[data-mode="web"] .k9s-top [aria-pressed="true"] { background: var(--line); color: var(--fg); }
+#k9s-view[data-mode="web"] { background: var(--bg); } #k9s-view[data-mode="web"] .k9s-top .segments button { color: var(--muted); border-color: var(--line); } #k9s-view[data-mode="web"] .k9s-top .segments [aria-pressed="true"] { background: var(--line); color: var(--fg); }
 #k9s-web { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; font-size: .84rem; }
 .kw-bar { display: flex; gap: .4rem; padding: 0 .6rem .4rem; } .kw-bar > * { min-width: 0; flex: 1 1 0; } [data-screen="text"] .kw-bar { display: none; }
 #k9s-web :is(select, input) { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: .3rem .45rem; min-height: 2rem; }

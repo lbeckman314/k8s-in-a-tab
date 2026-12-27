@@ -10,7 +10,7 @@ import { setUpImages } from "./images.js";
 import { forget, keep } from "./state.js";
 import { setUpEvents } from "./events.js";
 import { BASICS, CHAOS, CLEAR, colored, commandOf, EXAMPLES } from "./examples.js";
-import { startLoading } from "./loading.js";
+import { paw, startLoading } from "./loading.js";
 import { download, fetchSteadily, get, reloadForIsolation, report, startAfresh, startWorker } from "./machine.js";
 import { setUpMetrics } from "./metrics.js";
 
@@ -369,17 +369,37 @@ function openTerminal(box, options) {
 }
 
 // K9s, in its tab: it starts the first time that is opened
+const K9S_BYTES = 60e6; // of the disk that it reads to start
 function setUpK9s(vm) {
-  const wait = $("k9s-wait"), [text, start] = wait.children;
-  let pty = null, fit;
+  const wait = $("k9s-wait"), [picture, box, text, bar, detail, start] = wait.children;
+  let pty = null, fit, drawing = null;
   const say = (words, again = false) => {
     wait.hidden = false;
     text.textContent = words;
     start.hidden = !again;
+    picture.hidden = box.hidden = bar.hidden = detail.hidden = true;
+    drawing?.stop();
+    drawing = null;
+  };
+  // K9s is on the machine's disk, which is downloaded where it is read: steady.js, in unkernel's worker, says how much
+  let got = 0;
+  new BroadcastChannel("k8s-in-a-tab-disk").onmessage = ({ data }) => {
+    got += data;
+    if (wait.hidden || bar.hidden) return;
+    bar.value = Math.min(got / K9S_BYTES, 0.97); // the rest is for it to start
+    drawing?.progress(bar.value);
+    const mb = Math.round(got / 1e6), all = Math.round(K9S_BYTES / 1e6);
+    text.textContent = mb < all ? "Loading K9s…" : "Starting K9s…";
+    detail.textContent = mb < all ? `${mb} of about ${all} MB, the first time` : "This takes a moment";
   };
   async function open() {
     if (pty) return;
-    say("K9s is loading. It is a download of about 60 MB, the first time.");
+    say("Loading K9s…");
+    got = 0;
+    bar.removeAttribute("value"); // moves, until something comes
+    detail.textContent = `About ${Math.round(K9S_BYTES / 1e6)} MB, the first time`;
+    picture.hidden = box.hidden = bar.hidden = detail.hidden = false;
+    drawing = startLoading(picture, () => !visible("k9s") || covered(), paw, box);
     if (!k9s) {
       k9s = {};
       const opened = openTerminal($("k9s"), { fontSize: phone.matches ? 12 : 13 });
@@ -399,6 +419,7 @@ function setUpK9s(vm) {
       t.write(chunk, () => {
         if (!wait.hidden && pty && t.buffer.active.type === "alternate" && t.buffer.active.getLine(1)?.translateToString().trim()) {
           wait.hidden = true;
+          drawing?.stop();
           if (visible("k9s") && !touch.matches && !covered()) t.focus();
         }
       });

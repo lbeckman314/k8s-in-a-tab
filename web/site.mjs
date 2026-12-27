@@ -96,7 +96,7 @@ async function patchUnkernel() {
   if (/["\\]/.test(steady)) throw new Error('page/steady.js: no " or \\ in steady(), which goes into a string');
   // on one line: without its comments
   const source = String(steady).replace(/\/\/.*$/gm, "").replace(/\s*\n\s*/g, " ");
-  await patch("web.mjs", "/*unkernel-worker:web*/", `/*unkernel-worker:web*/self.fetch=(${source})({tries:40});`);
+  await patch("web.mjs", "/*unkernel-worker:web*/", `/*unkernel-worker:web*/{const said=new BroadcastChannel(\`k8s-in-a-tab-disk\`);self.fetch=(${source})({tries:40,read:(n)=>said.postMessage(n)});}`);
   // the worker's restoreSnapshotMemory(memory, snapshot memory, end of what the
   // kernel's module put there). The worker is in a string: no " or \ in here.
   const restore = "function ms(e,t,n=e.byteLength){";

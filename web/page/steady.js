@@ -2,11 +2,12 @@
 // when it is left for another app, and mobile networks come and go. When one
 // fails, or goes quiet, it asks again and passes on only the rest, so whoever
 // reads the response sees only a pause. It gives up after `tries` in a row with
-// nothing to show for them; those while the page is hidden don't count.
+// nothing to show for them; those while the page is hidden don't count. It
+// tells `read` how many bytes came.
 //
 // ../site.mjs also puts this function's source in unkernel's worker, for its reads
 // of the machine's disk: it can't use anything outside itself, " or \.
-export function steady({ tries = 12, quiet = 20000, waiting = () => {} } = {}) {
+export function steady({ tries = 12, quiet = 20000, waiting = () => {}, read = () => {} } = {}) {
   const get = globalThis.fetch.bind(globalThis);
   const hidden = () => globalThis.document?.visibilityState === `hidden`;
   return async (url, init = {}) => {
@@ -67,6 +68,7 @@ export function steady({ tries = 12, quiet = 20000, waiting = () => {} } = {}) {
             value = value.subarray(old);
             if (!value.length) continue;
             sent += value.length;
+            read(value.length);
             failures = 0;
             return to.enqueue(value);
           } catch (err) {
