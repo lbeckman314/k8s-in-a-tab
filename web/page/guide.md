@@ -9,6 +9,8 @@
 Then look at the [Diagram](#tab/diagram), [K9s](#tab/k9s), [Metrics](#tab/metrics) and [Events](#tab/events) tabs,
 or try [more examples](#button/more-examples).
 
+Arranged it the way you like? [Share this setup](#button/share-this) as a link, or keep the link for yourself.
+
 > [!IMPORTANT]
 > **There is no network outside of this tab,** so images can't be downloaded. The cluster has one: `busybox:1.38.0`.
 >

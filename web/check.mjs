@@ -350,7 +350,53 @@ async function ownImage(size) {
   report(/from my image/.test(again), `after a reload the pod runs again${/from my image/.test(again) ? "" : `: ${again}`}`);
 }
 
+// A setup in a link: made on one page, and opened in a browser that has never been here
+async function link(size) {
+  const looks = () => ({
+    tab: document.getElementById("side").dataset.view, theme: document.documentElement.dataset.theme, font: demo.term.options.fontSize, dog: document.getElementById("dog-toggle").ariaPressed,
+    diagram: document.querySelector('#diagram-view [data-as][aria-pressed="true"]').dataset.as, system: document.querySelector("#diagram-view .check input").checked, k9s: document.getElementById("k9s-view").dataset.mode,
+    panel: document.documentElement.dataset.panel ?? (matchMedia("(max-width: 760px)").matches ? "" : Math.round(100 * document.getElementById("side").getBoundingClientRect().width / innerWidth)),
+  });
+  const a = await open(size), first = a.tools(await a.newPage()), { page, phone, tab, report } = first;
+  await page.goto(url);
+  await first.until("a page to share", ready);
+  await page.click("#about .dialog-close button");
+  for (const id of ["font-larger", "font-larger", "dog-toggle", "theme"]) await page.click(`#${id}`);
+  if (!phone) await page.locator("#splitter").press("Shift+ArrowLeft");
+  await tab("diagram");
+  await page.click('[data-as="nodes"]');
+  await page.click("#diagram-view .check input");
+  await tab("k9s");
+  await page.click('[data-k9s="web"]');
+  if (phone) await page.click("#about-open").then(() => page.click("#share-this"));
+  else await page.click("#share-open");
+  const plain = await page.inputValue("#share input");
+  await page.selectOption("#share select", "web.yaml");
+  const made = await page.inputValue("#share input"), wanted = await page.evaluate(looks);
+  report(/tab=k9s&diagram=nodes&system=on&k9s=web&(panel=\d+&)?theme=dark&font=16&dog=off&run=web\.yaml$/.test(made) && made === `${plain}&run=web.yaml`, `a link to it: ${made.slice(url.length)}`);
+  report(await page.evaluate(() => { const e = document.querySelector("#share .dialog-body"); return e.scrollWidth <= e.clientWidth + 1; }), "which fits the screen");
+  await page.close();
+
+  const b = await open(size), second = b.tools(await b.newPage());
+  await second.page.goto(made);
+  await second.until("the link opens", ready);
+  const got = await second.page.evaluate(looks);
+  report(JSON.stringify(got) === JSON.stringify(wanted), `the page is the same${JSON.stringify(got) === JSON.stringify(wanted) ? "" : `: ${JSON.stringify([wanted, got])}`}`);
+  await second.until("its example runs", shows, ["term", "deployment.apps/web created"]);
+  report(second.page.url() === plain && !(await second.page.evaluate(() => document.getElementById("about").open)), "once, with no guide before it");
+  const saved = await second.page.evaluate(() => Object.keys(localStorage).filter((k) => !k.includes("-doing-")).join());
+  report(!saved, `and nothing of it is remembered${saved && `: ${saved}`}`);
+  await second.page.click("#theme");
+  await second.page.reload();
+  await second.until("after a change", ready);
+  report(await second.page.evaluate(() => document.documentElement.dataset.theme) === "light" && !second.page.url().includes("theme"), "the change counts, not the link");
+  await second.page.goto(`${url}?tab=nowhere&theme=%3Cb%3E&font=900&panel=0&run=rm%20-rf&diagram=x`);
+  await second.until("a link with other values", ready);
+  report(await second.page.evaluate(() => demo.term.options.fontSize === 14 && document.getElementById("side").dataset.view === "diagram"), "changes nothing");
+}
+
 const ended = await Promise.allSettled([visit("desktop"), visit("phone"), crash(), ownImage("desktop"), ownImage("phone")]);
+ended.push(...await Promise.allSettled([link("desktop"), link("phone")])); // each has a machine, so not all at once
 for (const { reason } of ended) if (reason) { failed = true; console.log("FAILED", reason.message); }
 await browser.close();
 server.kill();

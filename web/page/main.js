@@ -14,6 +14,7 @@ import { startDog } from "./dog.js";
 import { startLoading } from "./loading.js";
 import { download, fetchSteadily, get, reloadForIsolation, report, startAfresh, startWorker } from "./machine.js";
 import { setUpMetrics } from "./metrics.js";
+import { linked, setUpShare, unlink } from "./share.js";
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
@@ -85,7 +86,7 @@ function failed(text) {
   $("error").hidden = false;
   showView("terminal");
 }
-const covered = () => $("about").open || $("examples").open;
+const covered = () => ["about", "examples", "share"].some((id) => $(id).open);
 function animate() {
   const [picture, box] = $("loading").children;
   loading = startLoading(picture, () => covered() || (phone.matches && root.dataset.view !== "terminal"), box);
@@ -122,12 +123,14 @@ function setUpThemes() {
   $("theme").onclick = () => {
     root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
     kept.set("theme", root.dataset.theme);
+    unlink("theme");
     show();
     for (const t of terminals()) t.options.theme = terminalTheme();
   };
 }
 
 // Hiding and resizing the panel; the page remembers both
+const PANEL = [10, 90]; // in a link, its part of the window's width, in percent
 const viewChanged = () => document.dispatchEvent(new Event("viewchange"));
 function setUpPanel() {
   const toggle = $("panel"), splitter = $("splitter");
@@ -141,6 +144,7 @@ function setUpPanel() {
     if (hidden) root.dataset.panel = "hidden";
     else delete root.dataset.panel;
     kept.set("panel", hidden ? "hidden" : null);
+    unlink("panel");
     show();
     viewChanged();
   };
@@ -151,9 +155,11 @@ function setUpPanel() {
     const w = Math.round(Math.min(Math.max(px, 256), innerWidth - 320));
     root.style.setProperty("--panel", `${w}px`);
     kept.set("panel-width", String(w));
+    unlink("panel");
   };
-  const saved = Number(kept.get("panel-width"));
-  if (saved) root.style.setProperty("--panel", `${saved}px`);
+  const share = linked("panel", PANEL), saved = Number(kept.get("panel-width"));
+  if (share) root.style.setProperty("--panel", `${share}vw`);
+  else if (saved) root.style.setProperty("--panel", `${saved}px`);
   splitter.onpointerdown = (e) => {
     splitter.setPointerCapture(e.pointerId);
     splitter.classList.add("dragging");
@@ -164,7 +170,7 @@ function setUpPanel() {
     splitter.classList.remove("dragging");
     document.body.classList.remove("resizing");
   };
-  splitter.ondblclick = () => { root.style.removeProperty("--panel"); kept.set("panel-width", null); };
+  splitter.ondblclick = () => { root.style.removeProperty("--panel"); kept.set("panel-width", null); unlink("panel"); };
   splitter.onkeydown = (e) => {
     const step = { ArrowLeft: 1, ArrowRight: -1 }[e.key] * (e.shiftKey ? 128 : 32);
     if (!step) return;
@@ -175,7 +181,7 @@ function setUpPanel() {
 
 // The panel's tabs. On phones the bottom tabs pick one view, the terminal's too.
 const VIEWS = ["diagram", "k9s", "metrics", "events"];
-function select(view, focus = false) {
+function select(view, focus = false, keep = true) {
   for (const v of VIEWS) {
     const tab = $(`tab-${v}`), on = v === view;
     tab.setAttribute("aria-selected", String(on));
@@ -184,10 +190,13 @@ function select(view, focus = false) {
     if (on && focus) tab.focus();
   }
   $("side").dataset.view = view;
-  kept.set("tab", view);
+  if (keep) {
+    kept.set("tab", view);
+    unlink("tab");
+  }
   viewChanged();
 }
-function showView(view) {
+function showView(view, keep = true) {
   root.dataset.view = view;
   for (const b of $("views").children) {
     if (b.dataset.view === view) b.setAttribute("aria-current", "page");
@@ -195,7 +204,7 @@ function showView(view) {
   }
   if (view === "terminal") return viewChanged();
   if (root.dataset.panel === "hidden" && !phone.matches) $("panel").click();
-  select(view);
+  select(view, false, keep);
 }
 function setUpViews() {
   for (const v of VIEWS) {
@@ -206,8 +215,10 @@ function setUpViews() {
     };
   }
   for (const b of $("views").children) b.onclick = () => showView(b.dataset.view);
-  select(VIEWS.includes(kept.get("tab")) ? kept.get("tab") : "diagram");
+  const share = linked("tab", VIEWS);
+  select(share ?? (VIEWS.includes(kept.get("tab")) ? kept.get("tab") : "diagram"), false, false);
   showView("terminal");
+  if (share && phone.matches) showView(share, false);
 }
 const visible = (view) => $("side").dataset.view === view && (phone.matches ? root.dataset.view === view : root.dataset.panel !== "hidden");
 
@@ -241,9 +252,10 @@ function setUpDog() {
   button.onclick = () => {
     const on = !dog;
     kept.set("dog", on ? null : "off");
+    unlink("dog");
     set(on, true);
   };
-  set(kept.get("dog") !== "off", false);
+  set((linked("dog", ["on", "off"]) ?? kept.get("dog")) !== "off", false);
   $("terminal").addEventListener("keydown", () => dog?.rest(), true);
   // it stays up a while once the machine is there
   new MutationObserver(() => {
@@ -264,6 +276,7 @@ function setUpFontSize(fit) {
   const change = (by) => {
     term.options.fontSize = Math.min(FONT.max, Math.max(FONT.min, term.options.fontSize + by));
     kept.set("font", term.options.fontSize === FONT.default ? null : String(term.options.fontSize));
+    unlink("font");
     fit();
     show();
     focusTerminal();
@@ -317,6 +330,30 @@ function setUpDialogs() {
   $("clear").dataset.cmd = CLEAR;
   $("clear").title = CLEAR;
 }
+
+// The setup that a link has (share.js), as far as it is not what a first visit has
+function setup() {
+  const as = document.querySelector('#diagram-view [data-as][aria-pressed="true"]').dataset.as, set = (value, first) => (value === first ? null : value);
+  const width = root.style.getPropertyValue("--panel") && !phone.matches ? Math.round(100 * $("side").getBoundingClientRect().width / innerWidth) : null;
+  return {
+    tab: set($("side").dataset.view, VIEWS[0]),
+    diagram: set(as, "map"),
+    system: document.querySelector("#diagram-view .check input").checked ? "on" : null,
+    k9s: document.querySelector('[data-k9s="web"]').ariaPressed === "true" ? "web" : null,
+    panel: root.dataset.panel === "hidden" ? "hidden" : width || null,
+    theme: set(root.dataset.theme, "light"),
+    font: set(term.options.fontSize, FONT.default),
+    dog: set($("dog-toggle").ariaPressed, "true") && "off",
+  };
+}
+const EXAMPLE_NAMES = EXAMPLES.map((e) => [e.file, `${e.name} (${e.file})`]);
+function setUpSharing() {
+  const open = setUpShare($("share"), { setup, examples: EXAMPLE_NAMES });
+  $("share-open").onclick = open;
+  $("share-this").onclick = () => { $("about").close(); open(); };
+  $("share").addEventListener("close", focusTerminal);
+}
+
 const images = setUpImages($("images"), { open: () => { $("about").close(); if (!$("examples").open) openExamples(); } });
 function openExamples() {
   if (!$("examples-list").children.length) {
@@ -488,19 +525,22 @@ function setUpK9s(vm) {
     say(Date.now() - began < 3000 ? "K9s could not start." : "K9s has ended.", true);
   }
   // The same in HTML (k9s-web.js), which needs no download
-  let mode = kept.get("k9s") === "web" ? "web" : "terminal";
+  let mode = (linked("k9s", ["terminal", "web"]) ?? kept.get("k9s")) === "web" ? "web" : "terminal";
   const web = setUpK9sWeb($("k9s-web"), { run, toast, showTerminal: () => phone.matches && showView("terminal"), visible: () => visible("k9s") && mode === "web" });
   const modes = document.querySelectorAll("[data-k9s]");
   const change = (to) => {
     mode = to;
-    kept.set("k9s", to);
     $("k9s-view").dataset.mode = to;
     $("k9s-web").hidden = to !== "web";
     document.querySelector(".k9s-box").hidden = to === "web";
     for (const b of modes) b.setAttribute("aria-pressed", String(b.dataset.k9s === to));
     maybe();
   };
-  for (const b of modes) b.onclick = () => change(b.dataset.k9s);
+  for (const b of modes) b.onclick = () => {
+    kept.set("k9s", b.dataset.k9s);
+    unlink("k9s");
+    change(b.dataset.k9s);
+  };
   const maybe = () => {
     if (!visible("k9s")) return;
     if (mode === "web") return web.start();
@@ -579,19 +619,23 @@ async function main() {
   const open = (uid) => { showView("diagram"); diagram.open(uid); };
   setUpMetrics($("metrics-view"), { toast, open, visible: () => visible("metrics") });
   setUpEvents($("events-view"), { run, toast, open, visible: () => visible("events") });
+  const as = linked("diagram", ["map", "nodes", "list"]);
+  if (as) document.querySelector(`#diagram-view [data-as="${as}"]`).click();
+  if (linked("system", ["on"])) document.querySelector("#diagram-view .check input").click();
   for (const b of document.querySelectorAll(".commands [data-run]")) b.onclick = () => run(b.dataset.run);
   if (!calm.matches) root.classList.add("moves");
 
   const worker = startWorker();
   if (!crossOriginIsolated && reloadForIsolation(await worker)) return; // before there is much to see
-  const closed = await closedWhile();
-  if (!closed && kept.get("about") !== "skip" && !("shown" in $("about").dataset)) $("about").showModal();
+  const closed = await closedWhile(), example = EXAMPLES.find((e) => e.file === linked("run", EXAMPLES.map((x) => x.file)));
+  if (!closed && !example && kept.get("about") !== "skip" && !("shown" in $("about").dataset)) $("about").showModal();
   animate();
 
-  const size = Number(kept.get("font"));
+  const size = linked("font", [FONT.min, FONT.max]) ?? Number(kept.get("font"));
   const { t, fit } = openTerminal($("terminal"), { fontSize: size >= FONT.min && size <= FONT.max ? size : FONT.default });
   term = t;
   setUpFontSize(fit);
+  setUpSharing();
 
   const support = await checkSupport().catch(() => null);
   if (support?.ok === false) {
@@ -605,6 +649,8 @@ async function main() {
     return offerReload();
   }
   if (closed) await askToTryAgain(closed);
+  unlink("run"); // once, not after every reload
+  if (example) run(commandOf(example), example.see);
 
   note("starting the machine");
   const snapshot = await download(info.snapshotParts, info);
