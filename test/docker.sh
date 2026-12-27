@@ -1,0 +1,32 @@
+#!/bin/sh
+# Runs k8s-in-a-tab in a container and puts it through a job, a failing job and a
+# deployment with a service. Needs Go and Docker, and kubectl for Linux:
+#   KUBECTL=/path/to/kubectl test/docker.sh
+set -eu
+cd "$(dirname "$0")/.."
+: "${KUBECTL:?set KUBECTL to a kubectl for Linux on this machine architecture}"
+IMAGE=busybox:1.36.1 NAME=k8s-in-a-tab-test-$$ T=$(mktemp -d)
+CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags='-s -w' -o "$T/k8s-in-a-tab" .
+docker image inspect $IMAGE >/dev/null 2>&1 || docker pull -q $IMAGE
+mkdir "$T/images"; docker save $IMAGE -o "$T/images/busybox.tar"; chmod -R a+rX "$T"
+docker run -d --name "$NAME" --privileged --cgroupns private -v "$T/k8s-in-a-tab:/k8s-in-a-tab:ro" \
+  -v "$KUBECTL:/bin/kubectl:ro" -v "$T/images:/images:ro" -v /var/lib/mini \
+  -e KUBECONFIG=/etc/mini/kubeconfig --entrypoint /k8s-in-a-tab $IMAGE -images /images >/dev/null
+trap 'docker logs "$NAME" 2>&1 | tail -5; docker stop -t 1 "$NAME" >/dev/null; echo "stopped $NAME (files in $T)"' EXIT
+k() { timeout 60 docker exec -i "$NAME" kubectl "$@"; }
+is() { [ "$2" = "$3" ] && echo "ok     $1" || { echo "FAILED $1: got '$2', not '$3'"; exit 1; }; }
+n=0; until k get nodes >/dev/null 2>&1; do n=$((n+1)); [ $n -lt 50 ] || exit 1; sleep .2; done
+
+k create job one --image=$IMAGE -- echo hi >/dev/null
+k wait --for=condition=complete job/one --timeout=30s >/dev/null
+is "a job runs" "$(k logs job/one)" hi
+k create job bad --image=$IMAGE -- sh -c 'exit 4' >/dev/null; sleep 3
+is "a failing job reports its exit code" "$(k get pods -l job-name=bad -o 'jsonpath={.items[0].status.containerStatuses[0].state.terminated.exitCode}')" 4
+k apply -f - < test/web.yaml >/dev/null
+k rollout status deploy/web --timeout=30s >/dev/null
+is "a service answers by name" "$(k run c --image=$IMAGE --restart=Never --rm -i --quiet -- wget -qO- http://web)" "hello from a config map"
+is "a node port answers" "$(docker exec "$NAME" wget -qO- http://127.0.0.1:30080)" "hello from a config map"
+is "exec works" "$(k exec deploy/web -c web -- cat /data/sub/x)" prepared
+k delete -f - --timeout=30s < test/web.yaml >/dev/null
+k wait --for=delete pod -l app=web --timeout=45s >/dev/null
+is "deleting cleans up" "$(k get pods -l app=web -o name)" ""

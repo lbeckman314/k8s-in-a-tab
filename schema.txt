@@ -1,0 +1,568 @@
+
+@core.v1.AWSElasticBlockStoreVolumeSource 1ovolumeID:string 2ofsType:string 3opartition:int32 4oreadOnly:bool
+@core.v1.Affinity 1onodeAffinity:@core.v1.NodeAffinity 2opodAffinity:@core.v1.PodAffinity 3opodAntiAffinity:@core.v1.PodAntiAffinity
+@core.v1.AppArmorProfile 1otype:string 2olocalhostProfile:string
+@core.v1.AttachedVolume 1oname:string 2odevicePath:string
+@core.v1.AvoidPods 1rpreferAvoidPods:@core.v1.PreferAvoidPodsEntry
+@core.v1.AzureDiskVolumeSource 1odiskName:string 2odiskURI:string 3ocachingMode:string 4ofsType:string 5oreadOnly:bool 6okind:string
+@core.v1.AzureFilePersistentVolumeSource 1osecretName:string 2oshareName:string 3oreadOnly:bool 4osecretNamespace:string
+@core.v1.AzureFileVolumeSource 1osecretName:string 2oshareName:string 3oreadOnly:bool
+@core.v1.Binding 1ometadata:#apis.meta.v1.ObjectMeta 2otarget:@core.v1.ObjectReference
+@core.v1.CSIPersistentVolumeSource 1odriver:string 2ovolumeHandle:string 3oreadOnly:bool 4ofsType:string 5mvolumeAttributes:string 6ocontrollerPublishSecretRef:@core.v1.SecretReference 7onodeStageSecretRef:@core.v1.SecretReference 8onodePublishSecretRef:@core.v1.SecretReference 9ocontrollerExpandSecretRef:@core.v1.SecretReference 10onodeExpandSecretRef:@core.v1.SecretReference
+@core.v1.CSIVolumeSource 1odriver:string 2oreadOnly:bool 3ofsType:string 4mvolumeAttributes:string 5onodePublishSecretRef:@core.v1.LocalObjectReference
+@core.v1.Capabilities 1radd:string 2rdrop:string
+@core.v1.CephFSPersistentVolumeSource 1rmonitors:string 2opath:string 3ouser:string 4osecretFile:string 5osecretRef:@core.v1.SecretReference 6oreadOnly:bool
+@core.v1.CephFSVolumeSource 1rmonitors:string 2opath:string 3ouser:string 4osecretFile:string 5osecretRef:@core.v1.LocalObjectReference 6oreadOnly:bool
+@core.v1.CgroupOptions 1omountMode:string
+@core.v1.CinderPersistentVolumeSource 1ovolumeID:string 2ofsType:string 3oreadOnly:bool 4osecretRef:@core.v1.SecretReference
+@core.v1.CinderVolumeSource 1ovolumeID:string 2ofsType:string 3oreadOnly:bool 4osecretRef:@core.v1.LocalObjectReference
+@core.v1.ClientIPConfig 1otimeoutSeconds:int32
+@core.v1.ClusterTrustBundleProjection 1oname:string 2osignerName:string 3olabelSelector:#apis.meta.v1.LabelSelector 5ooptional:bool 4opath:string 6ouser:int64
+@core.v1.ComponentCondition 1otype:string 2ostatus:string 3omessage:string 4oerror:string
+@core.v1.ComponentStatus 1ometadata:#apis.meta.v1.ObjectMeta 2rconditions:@core.v1.ComponentCondition
+@core.v1.ComponentStatusList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@core.v1.ComponentStatus
+@core.v1.ConfigMap 1ometadata:#apis.meta.v1.ObjectMeta 4oimmutable:bool 2mdata:string 3mbinaryData:bytes
+@core.v1.ConfigMapEnvSource 1olocalObjectReference:@core.v1.LocalObjectReference 2ooptional:bool
+@core.v1.ConfigMapKeySelector 1olocalObjectReference:@core.v1.LocalObjectReference 2okey:string 3ooptional:bool
+@core.v1.ConfigMapList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@core.v1.ConfigMap
+@core.v1.ConfigMapNodeConfigSource 1onamespace:string 2oname:string 3ouid:string 4oresourceVersion:string 5okubeletConfigKey:string
+@core.v1.ConfigMapProjection 1olocalObjectReference:@core.v1.LocalObjectReference 2ritems:@core.v1.KeyToPath 4ooptional:bool
+@core.v1.ConfigMapVolumeSource 1olocalObjectReference:@core.v1.LocalObjectReference 2ritems:@core.v1.KeyToPath 3odefaultMode:int32 4ooptional:bool 5odefaultUser:int64
+@core.v1.Container 1oname:string 2oimage:string 3rcommand:string 4rargs:string 5oworkingDir:string 6rports:@core.v1.ContainerPort 19renvFrom:@core.v1.EnvFromSource 7renv:@core.v1.EnvVar 8oresources:@core.v1.ResourceRequirements 23rresizePolicy:@core.v1.ContainerResizePolicy 24orestartPolicy:string 25rrestartPolicyRules:@core.v1.ContainerRestartRule 9rvolumeMounts:@core.v1.VolumeMount 21rvolumeDevices:@core.v1.VolumeDevice 10olivenessProbe:@core.v1.Probe 11oreadinessProbe:@core.v1.Probe 22ostartupProbe:@core.v1.Probe 12olifecycle:@core.v1.Lifecycle 13oterminationMessagePath:string 20oterminationMessagePolicy:string 14oimagePullPolicy:string 15osecurityContext:@core.v1.SecurityContext 26ohostCgroupNamespace:bool 16ostdin:bool 17ostdinOnce:bool 18otty:bool
+@core.v1.ContainerExtendedResourceRequest 1ocontainerName:string 2oresourceName:string 3orequestName:string
+@core.v1.ContainerImage 1rnames:string 2osizeBytes:int64
+@core.v1.ContainerPort 1oname:string 2ohostPort:int32 3ocontainerPort:int32 4oprotocol:string 5ohostIP:string
+@core.v1.ContainerResizePolicy 1oresourceName:string 2orestartPolicy:string
+@core.v1.ContainerRestartRule 1oaction:string 2oexitCodes:@core.v1.ContainerRestartRuleOnExitCodes
+@core.v1.ContainerRestartRuleOnExitCodes 1ooperator:string 2rvalues:int32
+@core.v1.ContainerState 1owaiting:@core.v1.ContainerStateWaiting 2orunning:@core.v1.ContainerStateRunning 3oterminated:@core.v1.ContainerStateTerminated
+@core.v1.ContainerStateRunning 1ostartedAt:#apis.meta.v1.Time
+@core.v1.ContainerStateTerminated 1oexitCode:int32 2osignal:int32 3oreason:string 4omessage:string 5ostartedAt:#apis.meta.v1.Time 6ofinishedAt:#apis.meta.v1.Time 7ocontainerID:string
+@core.v1.ContainerStateWaiting 1oreason:string 2omessage:string
+@core.v1.ContainerStatus 1oname:string 2ostate:@core.v1.ContainerState 3olastState:@core.v1.ContainerState 4oready:bool 5orestartCount:int32 6oimage:string 7oimageID:string 8ocontainerID:string 9ostarted:bool 10mallocatedResources:#api.resource.Quantity 11oresources:@core.v1.ResourceRequirements 12rvolumeMounts:@core.v1.VolumeMountStatus 13ouser:@core.v1.ContainerUser 14rallocatedResourcesStatus:@core.v1.ResourceStatus 15ostopSignal:string
+@core.v1.ContainerUser 1olinux:@core.v1.LinuxContainerUser
+@core.v1.DaemonEndpoint 1oPort:int32
+@core.v1.DownwardAPIProjection 1ritems:@core.v1.DownwardAPIVolumeFile
+@core.v1.DownwardAPIVolumeFile 1opath:string 2ofieldRef:@core.v1.ObjectFieldSelector 3oresourceFieldRef:@core.v1.ResourceFieldSelector 4omode:int32 5ouser:int64
+@core.v1.DownwardAPIVolumeSource 1ritems:@core.v1.DownwardAPIVolumeFile 2odefaultMode:int32 3odefaultUser:int64
+@core.v1.EmptyDirVolumeSource 1omedium:string 2osizeLimit:#api.resource.Quantity 3omode:int32
+@core.v1.EndpointAddress 1oip:string 3ohostname:string 4onodeName:string 2otargetRef:@core.v1.ObjectReference
+@core.v1.EndpointPort 1oname:string 2oport:int32 3oprotocol:string 4oappProtocol:string
+@core.v1.EndpointSubset 1raddresses:@core.v1.EndpointAddress 2rnotReadyAddresses:@core.v1.EndpointAddress 3rports:@core.v1.EndpointPort
+@core.v1.Endpoints 1ometadata:#apis.meta.v1.ObjectMeta 2rsubsets:@core.v1.EndpointSubset
+@core.v1.EndpointsList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@core.v1.Endpoints
+@core.v1.EnvFromSource 1oprefix:string 2oconfigMapRef:@core.v1.ConfigMapEnvSource 3osecretRef:@core.v1.SecretEnvSource
+@core.v1.EnvVar 1oname:string 2ovalue:string 3ovalueFrom:@core.v1.EnvVarSource
+@core.v1.EnvVarSource 1ofieldRef:@core.v1.ObjectFieldSelector 2oresourceFieldRef:@core.v1.ResourceFieldSelector 3oconfigMapKeyRef:@core.v1.ConfigMapKeySelector 4osecretKeyRef:@core.v1.SecretKeySelector 5ofileKeyRef:@core.v1.FileKeySelector
+@core.v1.EphemeralContainer 1oephemeralContainerCommon:@core.v1.EphemeralContainerCommon 2otargetContainerName:string
+@core.v1.EphemeralContainerCommon 1oname:string 2oimage:string 3rcommand:string 4rargs:string 5oworkingDir:string 6rports:@core.v1.ContainerPort 19renvFrom:@core.v1.EnvFromSource 7renv:@core.v1.EnvVar 8oresources:@core.v1.ResourceRequirements 23rresizePolicy:@core.v1.ContainerResizePolicy 24orestartPolicy:string 25rrestartPolicyRules:@core.v1.ContainerRestartRule 9rvolumeMounts:@core.v1.VolumeMount 21rvolumeDevices:@core.v1.VolumeDevice 10olivenessProbe:@core.v1.Probe 11oreadinessProbe:@core.v1.Probe 22ostartupProbe:@core.v1.Probe 12olifecycle:@core.v1.Lifecycle 13oterminationMessagePath:string 20oterminationMessagePolicy:string 14oimagePullPolicy:string 15osecurityContext:@core.v1.SecurityContext 26ohostCgroupNamespace:bool 16ostdin:bool 17ostdinOnce:bool 18otty:bool
+@core.v1.EphemeralVolumeSource 1ovolumeClaimTemplate:@core.v1.PersistentVolumeClaimTemplate
+@core.v1.Event 1ometadata:#apis.meta.v1.ObjectMeta 2oinvolvedObject:@core.v1.ObjectReference 3oreason:string 4omessage:string 5osource:@core.v1.EventSource 6ofirstTimestamp:#apis.meta.v1.Time 7olastTimestamp:#apis.meta.v1.Time 8ocount:int32 9otype:string 10oeventTime:#apis.meta.v1.MicroTime 11oseries:@core.v1.EventSeries 12oaction:string 13orelated:@core.v1.ObjectReference 14oreportingComponent:string 15oreportingInstance:string
+@core.v1.EventList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@core.v1.Event
+@core.v1.EventSeries 1ocount:int32 2olastObservedTime:#apis.meta.v1.MicroTime
+@core.v1.EventSource 1ocomponent:string 2ohost:string
+@core.v1.EvictionResponder 1oname:string 2opriority:int32
+@core.v1.ExecAction 1rcommand:string
+@core.v1.ExtraNodeAllocatableResource 1ocontainerName:string 2mrequests:#api.resource.Quantity 3mlimits:#api.resource.Quantity
+@core.v1.FCVolumeSource 1rtargetWWNs:string 2olun:int32 3ofsType:string 4oreadOnly:bool 5rwwids:string
+@core.v1.FileKeySelector 1ovolumeName:string 2opath:string 3okey:string 4ooptional:bool
+@core.v1.FlexPersistentVolumeSource 1odriver:string 2ofsType:string 3osecretRef:@core.v1.SecretReference 4oreadOnly:bool 5moptions:string
+@core.v1.FlexVolumeSource 1odriver:string 2ofsType:string 3osecretRef:@core.v1.LocalObjectReference 4oreadOnly:bool 5moptions:string
+@core.v1.FlockerVolumeSource 1odatasetName:string 2odatasetUUID:string
+@core.v1.GCEPersistentDiskVolumeSource 1opdName:string 2ofsType:string 3opartition:int32 4oreadOnly:bool
+@core.v1.GRPCAction 1oport:int32 2oservice:string 3omode:string
+@core.v1.GitRepoVolumeSource 1orepository:string 2orevision:string 3odirectory:string
+@core.v1.GlusterfsPersistentVolumeSource 1oendpoints:string 2opath:string 3oreadOnly:bool 4oendpointsNamespace:string
+@core.v1.GlusterfsVolumeSource 1oendpoints:string 2opath:string 3oreadOnly:bool
+@core.v1.HTTPGetAction 1opath:string 2oport:#util.intstr.IntOrString 3ohost:string 4oscheme:string 5rhttpHeaders:@core.v1.HTTPHeader 6oprotocol:string
+@core.v1.HTTPHeader 1oname:string 2ovalue:string
+@core.v1.HostAlias 1oip:string 2rhostnames:string
+@core.v1.HostIP 1oip:string
+@core.v1.HostPathVolumeSource 1opath:string 2otype:string
+@core.v1.ISCSIPersistentVolumeSource 1otargetPortal:string 2oiqn:string 3olun:int32 4oiscsiInterface:string 5ofsType:string 6oreadOnly:bool 7rportals:string 8ochapAuthDiscovery:bool 11ochapAuthSession:bool 10osecretRef:@core.v1.SecretReference 12oinitiatorName:string
+@core.v1.ISCSIVolumeSource 1otargetPortal:string 2oiqn:string 3olun:int32 4oiscsiInterface:string 5ofsType:string 6oreadOnly:bool 7rportals:string 8ochapAuthDiscovery:bool 11ochapAuthSession:bool 10osecretRef:@core.v1.LocalObjectReference 12oinitiatorName:string
+@core.v1.ImageVolumeSource 1oreference:string 2opullPolicy:string
+@core.v1.ImageVolumeStatus 1oimageRef:string
+@core.v1.KeyToPath 1okey:string 2opath:string 3omode:int32 4ouser:int64
+@core.v1.Lifecycle 1opostStart:@core.v1.LifecycleHandler 2opreStop:@core.v1.LifecycleHandler 3ostopSignal:string
+@core.v1.LifecycleHandler 1oexec:@core.v1.ExecAction 2ohttpGet:@core.v1.HTTPGetAction 3otcpSocket:@core.v1.TCPSocketAction 4osleep:@core.v1.SleepAction
+@core.v1.LimitRange 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@core.v1.LimitRangeSpec
+@core.v1.LimitRangeItem 1otype:string 2mmax:#api.resource.Quantity 3mmin:#api.resource.Quantity 4mdefault:#api.resource.Quantity 5mdefaultRequest:#api.resource.Quantity 6mmaxLimitRequestRatio:#api.resource.Quantity
+@core.v1.LimitRangeList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@core.v1.LimitRange
+@core.v1.LimitRangeSpec 1rlimits:@core.v1.LimitRangeItem
+@core.v1.LinuxContainerUser 1ouid:int64 2ogid:int64 3rsupplementalGroups:int64
+@core.v1.List 1ometadata:#apis.meta.v1.ListMeta 2ritems:#runtime.RawExtension
+@core.v1.LoadBalancerIngress 1oip:string 2ohostname:string 3oipMode:string 4rports:@core.v1.PortStatus
+@core.v1.LoadBalancerStatus 1ringress:@core.v1.LoadBalancerIngress
+@core.v1.LocalObjectReference 1oname:string
+@core.v1.LocalVolumeSource 1opath:string 2ofsType:string
+@core.v1.ModifyVolumeStatus 1otargetVolumeAttributesClassName:string 2ostatus:string
+@core.v1.NFSVolumeSource 1oserver:string 2opath:string 3oreadOnly:bool
+@core.v1.Namespace 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@core.v1.NamespaceSpec 3ostatus:@core.v1.NamespaceStatus
+@core.v1.NamespaceCondition 1otype:string 2ostatus:string 4olastTransitionTime:#apis.meta.v1.Time 5oreason:string 6omessage:string
+@core.v1.NamespaceList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@core.v1.Namespace
+@core.v1.NamespaceSpec 1rfinalizers:string
+@core.v1.NamespaceStatus 1ophase:string 2rconditions:@core.v1.NamespaceCondition
+@core.v1.Node 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@core.v1.NodeSpec 3ostatus:@core.v1.NodeStatus
+@core.v1.NodeAddress 1otype:string 2oaddress:string
+@core.v1.NodeAffinity 1orequiredDuringSchedulingIgnoredDuringExecution:@core.v1.NodeSelector 2rpreferredDuringSchedulingIgnoredDuringExecution:@core.v1.PreferredSchedulingTerm
+@core.v1.NodeCondition 1otype:string 2ostatus:string 3olastHeartbeatTime:#apis.meta.v1.Time 4olastTransitionTime:#apis.meta.v1.Time 5oreason:string 6omessage:string
+@core.v1.NodeConfigSource 2oconfigMap:@core.v1.ConfigMapNodeConfigSource
+@core.v1.NodeConfigStatus 1oassigned:@core.v1.NodeConfigSource 2oactive:@core.v1.NodeConfigSource 3olastKnownGood:@core.v1.NodeConfigSource 4oerror:string
+@core.v1.NodeDaemonEndpoints 1okubeletEndpoint:@core.v1.DaemonEndpoint
+@core.v1.NodeFeatures 1osupplementalGroupsPolicy:bool
+@core.v1.NodeList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@core.v1.Node
+@core.v1.NodePodPreemptionPolicy 1rdisableResizePreemption:string
+@core.v1.NodeProxyOptions 1opath:string
+@core.v1.NodeRuntimeHandler 1oname:string 2ofeatures:@core.v1.NodeRuntimeHandlerFeatures
+@core.v1.NodeRuntimeHandlerFeatures 1orecursiveReadOnlyMounts:bool 2ouserNamespaces:bool 3ocgroupNamespaces:bool
+@core.v1.NodeSelector 1rnodeSelectorTerms:@core.v1.NodeSelectorTerm
+@core.v1.NodeSelectorRequirement 1okey:string 2ooperator:string 3rvalues:string
+@core.v1.NodeSelectorTerm 1rmatchExpressions:@core.v1.NodeSelectorRequirement 2rmatchFields:@core.v1.NodeSelectorRequirement
+@core.v1.NodeSpec 1opodCIDR:string 7rpodCIDRs:string 3oproviderID:string 4ounschedulable:bool 5rtaints:@core.v1.Taint 6oconfigSource:@core.v1.NodeConfigSource 2oexternalID:string 8opodPreemptionPolicy:@core.v1.NodePodPreemptionPolicy
+@core.v1.NodeStatus 1mcapacity:#api.resource.Quantity 2mallocatable:#api.resource.Quantity 3ophase:string 4rconditions:@core.v1.NodeCondition 5raddresses:@core.v1.NodeAddress 6odaemonEndpoints:@core.v1.NodeDaemonEndpoints 7onodeInfo:@core.v1.NodeSystemInfo 8rimages:@core.v1.ContainerImage 9rvolumesInUse:string 10rvolumesAttached:@core.v1.AttachedVolume 11oconfig:@core.v1.NodeConfigStatus 12rruntimeHandlers:@core.v1.NodeRuntimeHandler 13ofeatures:@core.v1.NodeFeatures 14rdeclaredFeatures:string
+@core.v1.NodeSwapStatus 1ocapacity:int64
+@core.v1.NodeSystemInfo 1omachineID:string 2osystemUUID:string 3obootID:string 4okernelVersion:string 5oosImage:string 6ocontainerRuntimeVersion:string 7okubeletVersion:string 8okubeProxyVersion:string 9ooperatingSystem:string 10oarchitecture:string 11oswap:@core.v1.NodeSwapStatus 12orunningInUserNamespace:bool
+@core.v1.ObjectFieldSelector 1oapiVersion:string 2ofieldPath:string
+@core.v1.ObjectReference 1okind:string 2onamespace:string 3oname:string 4ouid:string 5oapiVersion:string 6oresourceVersion:string 7ofieldPath:string
+@core.v1.PersistentVolume 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@core.v1.PersistentVolumeSpec 3ostatus:@core.v1.PersistentVolumeStatus
+@core.v1.PersistentVolumeClaim 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@core.v1.PersistentVolumeClaimSpec 3ostatus:@core.v1.PersistentVolumeClaimStatus
+@core.v1.PersistentVolumeClaimCondition 1otype:string 2ostatus:string 3olastProbeTime:#apis.meta.v1.Time 4olastTransitionTime:#apis.meta.v1.Time 5oreason:string 6omessage:string
+@core.v1.PersistentVolumeClaimList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@core.v1.PersistentVolumeClaim
+@core.v1.PersistentVolumeClaimSpec 1raccessModes:string 4oselector:#apis.meta.v1.LabelSelector 2oresources:@core.v1.VolumeResourceRequirements 3ovolumeName:string 5ostorageClassName:string 6ovolumeMode:string 7odataSource:@core.v1.TypedLocalObjectReference 8odataSourceRef:@core.v1.TypedObjectReference 9ovolumeAttributesClassName:string
+@core.v1.PersistentVolumeClaimStatus 1ophase:string 2raccessModes:string 3mcapacity:#api.resource.Quantity 4rconditions:@core.v1.PersistentVolumeClaimCondition 5mallocatedResources:#api.resource.Quantity 7mallocatedResourceStatuses:string 8ocurrentVolumeAttributesClassName:string 9omodifyVolumeStatus:@core.v1.ModifyVolumeStatus 10ohealthStatus:@core.v1.VolumeHealthStatus
+@core.v1.PersistentVolumeClaimTemplate 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@core.v1.PersistentVolumeClaimSpec
+@core.v1.PersistentVolumeClaimVolumeSource 1oclaimName:string 2oreadOnly:bool
+@core.v1.PersistentVolumeList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@core.v1.PersistentVolume
+@core.v1.PersistentVolumeSource 1ogcePersistentDisk:@core.v1.GCEPersistentDiskVolumeSource 2oawsElasticBlockStore:@core.v1.AWSElasticBlockStoreVolumeSource 3ohostPath:@core.v1.HostPathVolumeSource 4oglusterfs:@core.v1.GlusterfsPersistentVolumeSource 5onfs:@core.v1.NFSVolumeSource 6orbd:@core.v1.RBDPersistentVolumeSource 7oiscsi:@core.v1.ISCSIPersistentVolumeSource 8ocinder:@core.v1.CinderPersistentVolumeSource 9ocephfs:@core.v1.CephFSPersistentVolumeSource 10ofc:@core.v1.FCVolumeSource 11oflocker:@core.v1.FlockerVolumeSource 12oflexVolume:@core.v1.FlexPersistentVolumeSource 13oazureFile:@core.v1.AzureFilePersistentVolumeSource 14ovsphereVolume:@core.v1.VsphereVirtualDiskVolumeSource 15oquobyte:@core.v1.QuobyteVolumeSource 16oazureDisk:@core.v1.AzureDiskVolumeSource 17ophotonPersistentDisk:@core.v1.PhotonPersistentDiskVolumeSource 18oportworxVolume:@core.v1.PortworxVolumeSource 19oscaleIO:@core.v1.ScaleIOPersistentVolumeSource 20olocal:@core.v1.LocalVolumeSource 21ostorageos:@core.v1.StorageOSPersistentVolumeSource 22ocsi:@core.v1.CSIPersistentVolumeSource
+@core.v1.PersistentVolumeSpec 1mcapacity:#api.resource.Quantity 2opersistentVolumeSource:@core.v1.PersistentVolumeSource 3raccessModes:string 4oclaimRef:@core.v1.ObjectReference 5opersistentVolumeReclaimPolicy:string 6ostorageClassName:string 7rmountOptions:string 8ovolumeMode:string 9onodeAffinity:@core.v1.VolumeNodeAffinity 10ovolumeAttributesClassName:string
+@core.v1.PersistentVolumeStatus 1ophase:string 2omessage:string 3oreason:string 4olastPhaseTransitionTime:#apis.meta.v1.Time
+@core.v1.PhotonPersistentDiskVolumeSource 1opdID:string 2ofsType:string
+@core.v1.Pod 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@core.v1.PodSpec 3ostatus:@core.v1.PodStatus
+@core.v1.PodAffinity 1rrequiredDuringSchedulingIgnoredDuringExecution:@core.v1.PodAffinityTerm 2rpreferredDuringSchedulingIgnoredDuringExecution:@core.v1.WeightedPodAffinityTerm
+@core.v1.PodAffinityTerm 1olabelSelector:#apis.meta.v1.LabelSelector 2rnamespaces:string 3otopologyKey:string 4onamespaceSelector:#apis.meta.v1.LabelSelector 5rmatchLabelKeys:string 6rmismatchLabelKeys:string
+@core.v1.PodAntiAffinity 1rrequiredDuringSchedulingIgnoredDuringExecution:@core.v1.PodAffinityTerm 2rpreferredDuringSchedulingIgnoredDuringExecution:@core.v1.WeightedPodAffinityTerm
+@core.v1.PodAttachOptions 1ostdin:bool 2ostdout:bool 3ostderr:bool 4otty:bool 5ocontainer:string
+@core.v1.PodCertificateProjection 1osignerName:string 2okeyType:string 3omaxExpirationSeconds:int32 4ocredentialBundlePath:string 5okeyPath:string 6ocertificateChainPath:string 7muserAnnotations:string 8ouser:int64
+@core.v1.PodCondition 1otype:string 7oobservedGeneration:int64 2ostatus:string 3olastProbeTime:#apis.meta.v1.Time 4olastTransitionTime:#apis.meta.v1.Time 5oreason:string 6omessage:string
+@core.v1.PodDNSConfig 1rnameservers:string 2rsearches:string 3roptions:@core.v1.PodDNSConfigOption
+@core.v1.PodDNSConfigOption 1oname:string 2ovalue:string
+@core.v1.PodExecOptions 1ostdin:bool 2ostdout:bool 3ostderr:bool 4otty:bool 5ocontainer:string 6rcommand:string
+@core.v1.PodExtendedResourceClaimStatus 1rrequestMappings:@core.v1.ContainerExtendedResourceRequest 2oresourceClaimName:string
+@core.v1.PodIP 1oip:string
+@core.v1.PodList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@core.v1.Pod
+@core.v1.PodLogOptions 1ocontainer:string 2ofollow:bool 3oprevious:bool 4osinceSeconds:int64 5osinceTime:#apis.meta.v1.Time 6otimestamps:bool 7otailLines:int64 8olimitBytes:int64 9oinsecureSkipTLSVerifyBackend:bool 10ostream:string
+@core.v1.PodOS 1oname:string
+@core.v1.PodPortForwardOptions 1rports:int32
+@core.v1.PodProxyOptions 1opath:string
+@core.v1.PodReadinessGate 1oconditionType:string
+@core.v1.PodResourceClaim 1oname:string 3oresourceClaimName:string 4oresourceClaimTemplateName:string
+@core.v1.PodResourceClaimStatus 1oname:string 2oresourceClaimName:string
+@core.v1.PodSchedulingGate 1oname:string
+@core.v1.PodSchedulingGroup 1opodGroupName:string
+@core.v1.PodSecurityContext 1oseLinuxOptions:@core.v1.SELinuxOptions 8owindowsOptions:@core.v1.WindowsSecurityContextOptions 2orunAsUser:int64 6orunAsGroup:int64 3orunAsNonRoot:bool 4rsupplementalGroups:int64 12osupplementalGroupsPolicy:string 5ofsGroup:int64 7rsysctls:@core.v1.Sysctl 9ofsGroupChangePolicy:string 10oseccompProfile:@core.v1.SeccompProfile 11oappArmorProfile:@core.v1.AppArmorProfile 13oseLinuxChangePolicy:string
+@core.v1.PodSignature 1opodController:#apis.meta.v1.OwnerReference
+@core.v1.PodSpec 1rvolumes:@core.v1.Volume 20rinitContainers:@core.v1.Container 2rcontainers:@core.v1.Container 34rephemeralContainers:@core.v1.EphemeralContainer 3orestartPolicy:string 4oterminationGracePeriodSeconds:int64 5oactiveDeadlineSeconds:int64 6odnsPolicy:string 7mnodeSelector:string 8oserviceAccountName:string 9oserviceAccount:string 21oautomountServiceAccountToken:bool 10onodeName:string 11ohostNetwork:bool 12ohostPID:bool 13ohostIPC:bool 27oshareProcessNamespace:bool 14osecurityContext:@core.v1.PodSecurityContext 15rimagePullSecrets:@core.v1.LocalObjectReference 16ohostname:string 17osubdomain:string 18oaffinity:@core.v1.Affinity 19oschedulerName:string 22rtolerations:@core.v1.Toleration 23rhostAliases:@core.v1.HostAlias 24opriorityClassName:string 25opriority:int32 26odnsConfig:@core.v1.PodDNSConfig 28rreadinessGates:@core.v1.PodReadinessGate 29oruntimeClassName:string 30oenableServiceLinks:bool 31opreemptionPolicy:string 32moverhead:#api.resource.Quantity 33rtopologySpreadConstraints:@core.v1.TopologySpreadConstraint 35osetHostnameAsFQDN:bool 36oos:@core.v1.PodOS 37ohostUsers:bool 38rschedulingGates:@core.v1.PodSchedulingGate 39rresourceClaims:@core.v1.PodResourceClaim 40oresources:@core.v1.ResourceRequirements 41ohostnameOverride:string 43oschedulingGroup:@core.v1.PodSchedulingGroup 44revictionResponders:@core.v1.EvictionResponder 45opodNetwork:string
+@core.v1.PodStatus 17oobservedGeneration:int64 1ophase:string 2rconditions:@core.v1.PodCondition 3omessage:string 4oreason:string 11onominatedNodeName:string 5ohostIP:string 16rhostIPs:@core.v1.HostIP 6opodIP:string 12rpodIPs:@core.v1.PodIP 7ostartTime:#apis.meta.v1.Time 10rinitContainerStatuses:@core.v1.ContainerStatus 8rcontainerStatuses:@core.v1.ContainerStatus 9oqosClass:string 13rephemeralContainerStatuses:@core.v1.ContainerStatus 14oresize:string 15rresourceClaimStatuses:@core.v1.PodResourceClaimStatus 18oextendedResourceClaimStatus:@core.v1.PodExtendedResourceClaimStatus 19mallocatedResources:#api.resource.Quantity 20oresources:@core.v1.ResourceRequirements 24rextraNodeAllocatableResources:@core.v1.ExtraNodeAllocatableResource 23rvolumeStatuses:@core.v1.PodVolumeStatus
+@core.v1.PodTemplate 1ometadata:#apis.meta.v1.ObjectMeta 2otemplate:@core.v1.PodTemplateSpec
+@core.v1.PodTemplateList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@core.v1.PodTemplate
+@core.v1.PodTemplateSpec 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@core.v1.PodSpec
+@core.v1.PodVolumeStatus 1oname:string 2ohealthStatus:@core.v1.VolumeHealthStatus 3ohostPhase:string
+@core.v1.PortStatus 1oport:int32 2oprotocol:string 3oerror:string
+@core.v1.PortworxVolumeSource 1ovolumeID:string 2ofsType:string 3oreadOnly:bool
+@core.v1.Preconditions 1ouid:string
+@core.v1.PreferAvoidPodsEntry 1opodSignature:@core.v1.PodSignature 2oevictionTime:#apis.meta.v1.Time 3oreason:string 4omessage:string
+@core.v1.PreferredSchedulingTerm 1oweight:int32 2opreference:@core.v1.NodeSelectorTerm
+@core.v1.Probe 1ohandler:@core.v1.ProbeHandler 2oinitialDelaySeconds:int32 3otimeoutSeconds:int32 4operiodSeconds:int32 5osuccessThreshold:int32 6ofailureThreshold:int32 7oterminationGracePeriodSeconds:int64
+@core.v1.ProbeHandler 1oexec:@core.v1.ExecAction 2ohttpGet:@core.v1.HTTPGetAction 3otcpSocket:@core.v1.TCPSocketAction 4ogrpc:@core.v1.GRPCAction
+@core.v1.ProjectedVolumeSource 1rsources:@core.v1.VolumeProjection 2odefaultMode:int32 3odefaultUser:int64
+@core.v1.QuobyteVolumeSource 1oregistry:string 2ovolume:string 3oreadOnly:bool 4ouser:string 5ogroup:string 6otenant:string
+@core.v1.RBDPersistentVolumeSource 1rmonitors:string 2oimage:string 3ofsType:string 4opool:string 5ouser:string 6okeyring:string 7osecretRef:@core.v1.SecretReference 8oreadOnly:bool
+@core.v1.RBDVolumeSource 1rmonitors:string 2oimage:string 3ofsType:string 4opool:string 5ouser:string 6okeyring:string 7osecretRef:@core.v1.LocalObjectReference 8oreadOnly:bool
+@core.v1.RangeAllocation 1ometadata:#apis.meta.v1.ObjectMeta 2orange:string 3odata:bytes
+@core.v1.ReplicationController 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@core.v1.ReplicationControllerSpec 3ostatus:@core.v1.ReplicationControllerStatus
+@core.v1.ReplicationControllerCondition 1otype:string 2ostatus:string 3olastTransitionTime:#apis.meta.v1.Time 4oreason:string 5omessage:string
+@core.v1.ReplicationControllerList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@core.v1.ReplicationController
+@core.v1.ReplicationControllerSpec 1oreplicas:int32 4ominReadySeconds:int32 2mselector:string 3otemplate:@core.v1.PodTemplateSpec
+@core.v1.ReplicationControllerStatus 1oreplicas:int32 2ofullyLabeledReplicas:int32 4oreadyReplicas:int32 5oavailableReplicas:int32 3oobservedGeneration:int64 6rconditions:@core.v1.ReplicationControllerCondition
+@core.v1.ResourceClaim 1oname:string 2orequest:string
+@core.v1.ResourceFieldSelector 1ocontainerName:string 2oresource:string 3odivisor:#api.resource.Quantity
+@core.v1.ResourceHealth 1oresourceID:string 2ohealth:string 6omessage:string
+@core.v1.ResourceQuota 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@core.v1.ResourceQuotaSpec 3ostatus:@core.v1.ResourceQuotaStatus
+@core.v1.ResourceQuotaList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@core.v1.ResourceQuota
+@core.v1.ResourceQuotaSpec 1mhard:#api.resource.Quantity 2rscopes:string 3oscopeSelector:@core.v1.ScopeSelector
+@core.v1.ResourceQuotaStatus 1mhard:#api.resource.Quantity 2mused:#api.resource.Quantity
+@core.v1.ResourceRequirements 1mlimits:#api.resource.Quantity 2mrequests:#api.resource.Quantity 3rclaims:@core.v1.ResourceClaim
+@core.v1.ResourceStatus 1oname:string 2rresources:@core.v1.ResourceHealth
+@core.v1.SELinuxOptions 1ouser:string 2orole:string 3otype:string 4olevel:string
+@core.v1.ScaleIOPersistentVolumeSource 1ogateway:string 2osystem:string 3osecretRef:@core.v1.SecretReference 4osslEnabled:bool 5oprotectionDomain:string 6ostoragePool:string 7ostorageMode:string 8ovolumeName:string 9ofsType:string 10oreadOnly:bool
+@core.v1.ScaleIOVolumeSource 1ogateway:string 2osystem:string 3osecretRef:@core.v1.LocalObjectReference 4osslEnabled:bool 5oprotectionDomain:string 6ostoragePool:string 7ostorageMode:string 8ovolumeName:string 9ofsType:string 10oreadOnly:bool
+@core.v1.ScopeSelector 1rmatchExpressions:@core.v1.ScopedResourceSelectorRequirement
+@core.v1.ScopedResourceSelectorRequirement 1oscopeName:string 2ooperator:string 3rvalues:string
+@core.v1.SeccompProfile 1otype:string 2olocalhostProfile:string 3ooci:@core.v1.SecurityProfileOCI
+@core.v1.Secret 1ometadata:#apis.meta.v1.ObjectMeta 5oimmutable:bool 2mdata:bytes 4mstringData:string 3otype:string
+@core.v1.SecretEnvSource 1olocalObjectReference:@core.v1.LocalObjectReference 2ooptional:bool
+@core.v1.SecretKeySelector 1olocalObjectReference:@core.v1.LocalObjectReference 2okey:string 3ooptional:bool
+@core.v1.SecretList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@core.v1.Secret
+@core.v1.SecretProjection 1olocalObjectReference:@core.v1.LocalObjectReference 2ritems:@core.v1.KeyToPath 4ooptional:bool
+@core.v1.SecretReference 1oname:string 2onamespace:string
+@core.v1.SecretVolumeSource 1osecretName:string 2ritems:@core.v1.KeyToPath 3odefaultMode:int32 4ooptional:bool 5odefaultUser:int64
+@core.v1.SecurityContext 1ocapabilities:@core.v1.Capabilities 2oprivileged:bool 3oseLinuxOptions:@core.v1.SELinuxOptions 10owindowsOptions:@core.v1.WindowsSecurityContextOptions 4orunAsUser:int64 8orunAsGroup:int64 5orunAsNonRoot:bool 6oreadOnlyRootFilesystem:bool 7oallowPrivilegeEscalation:bool 9oprocMount:string 11oseccompProfile:@core.v1.SeccompProfile 12oappArmorProfile:@core.v1.AppArmorProfile 13ocgroupOptions:@core.v1.CgroupOptions
+@core.v1.SecurityProfileOCI 1oref:string 2obaseProfile:@core.v1.SecurityProfileOCIBase
+@core.v1.SecurityProfileOCIBase 1otype:string 2olocalhostProfile:string
+@core.v1.SerializedReference 1oreference:@core.v1.ObjectReference
+@core.v1.Service 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@core.v1.ServiceSpec 3ostatus:@core.v1.ServiceStatus
+@core.v1.ServiceAccount 1ometadata:#apis.meta.v1.ObjectMeta 2rsecrets:@core.v1.ObjectReference 3rimagePullSecrets:@core.v1.LocalObjectReference 4oautomountServiceAccountToken:bool
+@core.v1.ServiceAccountList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@core.v1.ServiceAccount
+@core.v1.ServiceAccountTokenProjection 1oaudience:string 2oexpirationSeconds:int64 3opath:string 4ouser:int64
+@core.v1.ServiceList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@core.v1.Service
+@core.v1.ServicePort 1oname:string 2oprotocol:string 6oappProtocol:string 3oport:int32 4otargetPort:#util.intstr.IntOrString 5onodePort:int32
+@core.v1.ServiceProxyOptions 1opath:string
+@core.v1.ServiceSpec 1rports:@core.v1.ServicePort 2mselector:string 3oclusterIP:string 18rclusterIPs:string 4otype:string 5rexternalIPs:string 7osessionAffinity:string 8oloadBalancerIP:string 9rloadBalancerSourceRanges:string 10oexternalName:string 11oexternalTrafficPolicy:string 12ohealthCheckNodePort:int32 13opublishNotReadyAddresses:bool 14osessionAffinityConfig:@core.v1.SessionAffinityConfig 19ripFamilies:string 17oipFamilyPolicy:string 20oallocateLoadBalancerNodePorts:bool 21oloadBalancerClass:string 22ointernalTrafficPolicy:string 23otrafficDistribution:string
+@core.v1.ServiceStatus 1oloadBalancer:@core.v1.LoadBalancerStatus 2rconditions:#apis.meta.v1.Condition
+@core.v1.SessionAffinityConfig 1oclientIP:@core.v1.ClientIPConfig
+@core.v1.SleepAction 1oseconds:int64
+@core.v1.StorageOSPersistentVolumeSource 1ovolumeName:string 2ovolumeNamespace:string 3ofsType:string 4oreadOnly:bool 5osecretRef:@core.v1.ObjectReference
+@core.v1.StorageOSVolumeSource 1ovolumeName:string 2ovolumeNamespace:string 3ofsType:string 4oreadOnly:bool 5osecretRef:@core.v1.LocalObjectReference
+@core.v1.Sysctl 1oname:string 2ovalue:string
+@core.v1.TCPSocketAction 1oport:#util.intstr.IntOrString 2ohost:string
+@core.v1.Taint 1okey:string 2ovalue:string 3oeffect:string 4otimeAdded:#apis.meta.v1.Time
+@core.v1.Toleration 1okey:string 2ooperator:string 3ovalue:string 4oeffect:string 5otolerationSeconds:int64
+@core.v1.TopologySelectorLabelRequirement 1okey:string 2rvalues:string
+@core.v1.TopologySelectorTerm 1rmatchLabelExpressions:@core.v1.TopologySelectorLabelRequirement
+@core.v1.TopologySpreadConstraint 1omaxSkew:int32 2otopologyKey:string 3owhenUnsatisfiable:string 4olabelSelector:#apis.meta.v1.LabelSelector 5ominDomains:int32 6onodeAffinityPolicy:string 7onodeTaintsPolicy:string 8rmatchLabelKeys:string
+@core.v1.TypedLocalObjectReference 1oapiGroup:string 2okind:string 3oname:string
+@core.v1.TypedObjectReference 1oapiGroup:string 2okind:string 3oname:string 4onamespace:string
+@core.v1.Volume 1oname:string 2ovolumeSource:@core.v1.VolumeSource
+@core.v1.VolumeDevice 1oname:string 2odevicePath:string
+@core.v1.VolumeHealthCondition 1ostatus:string 2oreason:string 3omessage:string
+@core.v1.VolumeHealthStatus 1rhealthConditions:@core.v1.VolumeHealthCondition 2olastTransitionTime:#apis.meta.v1.Time
+@core.v1.VolumeMount 1oname:string 2oreadOnly:bool 7orecursiveReadOnly:string 3omountPath:string 4osubPath:string 5omountPropagation:string 6osubPathExpr:string 8rbindMountOptions:string
+@core.v1.VolumeMountStatus 1oname:string 2omountPath:string 3oreadOnly:bool 4orecursiveReadOnly:string 5ovolumeStatus:@core.v1.VolumeStatus
+@core.v1.VolumeNodeAffinity 1orequired:@core.v1.NodeSelector
+@core.v1.VolumeProjection 1osecret:@core.v1.SecretProjection 2odownwardAPI:@core.v1.DownwardAPIProjection 3oconfigMap:@core.v1.ConfigMapProjection 4oserviceAccountToken:@core.v1.ServiceAccountTokenProjection 5oclusterTrustBundle:@core.v1.ClusterTrustBundleProjection 6opodCertificate:@core.v1.PodCertificateProjection
+@core.v1.VolumeResourceRequirements 1mlimits:#api.resource.Quantity 2mrequests:#api.resource.Quantity
+@core.v1.VolumeSource 1ohostPath:@core.v1.HostPathVolumeSource 2oemptyDir:@core.v1.EmptyDirVolumeSource 3ogcePersistentDisk:@core.v1.GCEPersistentDiskVolumeSource 4oawsElasticBlockStore:@core.v1.AWSElasticBlockStoreVolumeSource 5ogitRepo:@core.v1.GitRepoVolumeSource 6osecret:@core.v1.SecretVolumeSource 7onfs:@core.v1.NFSVolumeSource 8oiscsi:@core.v1.ISCSIVolumeSource 9oglusterfs:@core.v1.GlusterfsVolumeSource 10opersistentVolumeClaim:@core.v1.PersistentVolumeClaimVolumeSource 11orbd:@core.v1.RBDVolumeSource 12oflexVolume:@core.v1.FlexVolumeSource 13ocinder:@core.v1.CinderVolumeSource 14ocephfs:@core.v1.CephFSVolumeSource 15oflocker:@core.v1.FlockerVolumeSource 16odownwardAPI:@core.v1.DownwardAPIVolumeSource 17ofc:@core.v1.FCVolumeSource 18oazureFile:@core.v1.AzureFileVolumeSource 19oconfigMap:@core.v1.ConfigMapVolumeSource 20ovsphereVolume:@core.v1.VsphereVirtualDiskVolumeSource 21oquobyte:@core.v1.QuobyteVolumeSource 22oazureDisk:@core.v1.AzureDiskVolumeSource 23ophotonPersistentDisk:@core.v1.PhotonPersistentDiskVolumeSource 26oprojected:@core.v1.ProjectedVolumeSource 24oportworxVolume:@core.v1.PortworxVolumeSource 25oscaleIO:@core.v1.ScaleIOVolumeSource 27ostorageos:@core.v1.StorageOSVolumeSource 28ocsi:@core.v1.CSIVolumeSource 29oephemeral:@core.v1.EphemeralVolumeSource 30oimage:@core.v1.ImageVolumeSource
+@core.v1.VolumeStatus 1oimage:@core.v1.ImageVolumeStatus
+@core.v1.VsphereVirtualDiskVolumeSource 1ovolumePath:string 2ofsType:string 3ostoragePolicyName:string 4ostoragePolicyID:string
+@core.v1.WeightedPodAffinityTerm 1oweight:int32 2opodAffinityTerm:@core.v1.PodAffinityTerm
+@core.v1.WindowsSecurityContextOptions 1ogmsaCredentialSpecName:string 2ogmsaCredentialSpec:string 3orunAsUserName:string 4ohostProcess:bool
+@apps.v1.ControllerRevision 1ometadata:#apis.meta.v1.ObjectMeta 2odata:#runtime.RawExtension 3orevision:int64
+@apps.v1.ControllerRevisionList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@apps.v1.ControllerRevision
+@apps.v1.DaemonSet 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@apps.v1.DaemonSetSpec 3ostatus:@apps.v1.DaemonSetStatus
+@apps.v1.DaemonSetCondition 1otype:string 2ostatus:string 3olastTransitionTime:#apis.meta.v1.Time 4oreason:string 5omessage:string
+@apps.v1.DaemonSetList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@apps.v1.DaemonSet
+@apps.v1.DaemonSetSpec 1oselector:#apis.meta.v1.LabelSelector 2otemplate:@core.v1.PodTemplateSpec 3oupdateStrategy:@apps.v1.DaemonSetUpdateStrategy 4ominReadySeconds:int32 6orevisionHistoryLimit:int32
+@apps.v1.DaemonSetStatus 1ocurrentNumberScheduled:int32 2onumberMisscheduled:int32 3odesiredNumberScheduled:int32 4onumberReady:int32 5oobservedGeneration:int64 6oupdatedNumberScheduled:int32 7onumberAvailable:int32 8onumberUnavailable:int32 9ocollisionCount:int32 10rconditions:@apps.v1.DaemonSetCondition
+@apps.v1.DaemonSetUpdateStrategy 1otype:string 2orollingUpdate:@apps.v1.RollingUpdateDaemonSet
+@apps.v1.Deployment 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@apps.v1.DeploymentSpec 3ostatus:@apps.v1.DeploymentStatus
+@apps.v1.DeploymentCondition 1otype:string 2ostatus:string 6olastUpdateTime:#apis.meta.v1.Time 7olastTransitionTime:#apis.meta.v1.Time 4oreason:string 5omessage:string
+@apps.v1.DeploymentList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@apps.v1.Deployment
+@apps.v1.DeploymentSchedulingConfiguration 1oschedulingPolicy:@scheduling.v1.WorkloadPodGroupSchedulingPolicy 2oschedulingConstraints:@scheduling.v1.WorkloadPodGroupSchedulingConstraints 3odisruptionMode:@scheduling.v1.WorkloadPodGroupDisruptionMode 4rresourceClaims:@scheduling.v1.WorkloadPodGroupResourceClaim
+@apps.v1.DeploymentSpec 1oreplicas:int32 2oselector:#apis.meta.v1.LabelSelector 3otemplate:@core.v1.PodTemplateSpec 4ostrategy:@apps.v1.DeploymentStrategy 5ominReadySeconds:int32 6orevisionHistoryLimit:int32 7opaused:bool 9oprogressDeadlineSeconds:int32 10oscheduling:@apps.v1.DeploymentSchedulingConfiguration
+@apps.v1.DeploymentStatus 1oobservedGeneration:int64 2oreplicas:int32 3oupdatedReplicas:int32 7oreadyReplicas:int32 4oavailableReplicas:int32 5ounavailableReplicas:int32 9oterminatingReplicas:int32 6rconditions:@apps.v1.DeploymentCondition 8ocollisionCount:int32
+@apps.v1.DeploymentStrategy 1otype:string 2orollingUpdate:@apps.v1.RollingUpdateDeployment
+@apps.v1.ReplicaSet 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@apps.v1.ReplicaSetSpec 3ostatus:@apps.v1.ReplicaSetStatus
+@apps.v1.ReplicaSetCondition 1otype:string 2ostatus:string 3olastTransitionTime:#apis.meta.v1.Time 4oreason:string 5omessage:string
+@apps.v1.ReplicaSetList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@apps.v1.ReplicaSet
+@apps.v1.ReplicaSetSpec 1oreplicas:int32 4ominReadySeconds:int32 2oselector:#apis.meta.v1.LabelSelector 3otemplate:@core.v1.PodTemplateSpec
+@apps.v1.ReplicaSetStatus 1oreplicas:int32 2ofullyLabeledReplicas:int32 4oreadyReplicas:int32 5oavailableReplicas:int32 7oterminatingReplicas:int32 3oobservedGeneration:int64 6rconditions:@apps.v1.ReplicaSetCondition
+@apps.v1.RollingUpdateDaemonSet 1omaxUnavailable:#util.intstr.IntOrString 2omaxSurge:#util.intstr.IntOrString
+@apps.v1.RollingUpdateDeployment 1omaxUnavailable:#util.intstr.IntOrString 2omaxSurge:#util.intstr.IntOrString
+@apps.v1.RollingUpdateStatefulSetStrategy 1opartition:int32 2omaxUnavailable:#util.intstr.IntOrString
+@apps.v1.StatefulSet 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@apps.v1.StatefulSetSpec 3ostatus:@apps.v1.StatefulSetStatus
+@apps.v1.StatefulSetCondition 1otype:string 2ostatus:string 3olastTransitionTime:#apis.meta.v1.Time 4oreason:string 5omessage:string
+@apps.v1.StatefulSetList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@apps.v1.StatefulSet
+@apps.v1.StatefulSetOrdinals 1ostart:int32
+@apps.v1.StatefulSetPersistentVolumeClaimRetentionPolicy 1owhenDeleted:string 2owhenScaled:string
+@apps.v1.StatefulSetSpec 1oreplicas:int32 2oselector:#apis.meta.v1.LabelSelector 3otemplate:@core.v1.PodTemplateSpec 4rvolumeClaimTemplates:@core.v1.PersistentVolumeClaim 5oserviceName:string 6opodManagementPolicy:string 7oupdateStrategy:@apps.v1.StatefulSetUpdateStrategy 8orevisionHistoryLimit:int32 9ominReadySeconds:int32 10opersistentVolumeClaimRetentionPolicy:@apps.v1.StatefulSetPersistentVolumeClaimRetentionPolicy 11oordinals:@apps.v1.StatefulSetOrdinals
+@apps.v1.StatefulSetStatus 1oobservedGeneration:int64 2oreplicas:int32 3oreadyReplicas:int32 4ocurrentReplicas:int32 5oupdatedReplicas:int32 6ocurrentRevision:string 7oupdateRevision:string 9ocollisionCount:int32 10rconditions:@apps.v1.StatefulSetCondition 11oavailableReplicas:int32
+@apps.v1.StatefulSetUpdateStrategy 1otype:string 2orollingUpdate:@apps.v1.RollingUpdateStatefulSetStrategy
+@batch.v1.CronJob 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@batch.v1.CronJobSpec 3ostatus:@batch.v1.CronJobStatus
+@batch.v1.CronJobList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@batch.v1.CronJob
+@batch.v1.CronJobSpec 1oschedule:string 8otimeZone:string 2ostartingDeadlineSeconds:int64 3oconcurrencyPolicy:string 4osuspend:bool 5ojobTemplate:@batch.v1.JobTemplateSpec 6osuccessfulJobsHistoryLimit:int32 7ofailedJobsHistoryLimit:int32
+@batch.v1.CronJobStatus 1ractive:@core.v1.ObjectReference 4olastScheduleTime:#apis.meta.v1.Time 5olastSuccessfulTime:#apis.meta.v1.Time
+@batch.v1.Job 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@batch.v1.JobSpec 3ostatus:@batch.v1.JobStatus
+@batch.v1.JobCondition 1otype:string 2ostatus:string 3olastProbeTime:#apis.meta.v1.Time 4olastTransitionTime:#apis.meta.v1.Time 5oreason:string 6omessage:string
+@batch.v1.JobList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@batch.v1.Job
+@batch.v1.JobSchedulingConfiguration 1oschedulingPolicy:@scheduling.v1.WorkloadPodGroupSchedulingPolicy 2oschedulingConstraints:@scheduling.v1.WorkloadPodGroupSchedulingConstraints 3odisruptionMode:@scheduling.v1.WorkloadPodGroupDisruptionMode 4rresourceClaims:@scheduling.v1.WorkloadPodGroupResourceClaim
+@batch.v1.JobSpec 1oparallelism:int32 2ocompletions:int32 3oactiveDeadlineSeconds:int64 11opodFailurePolicy:@batch.v1.PodFailurePolicy 16osuccessPolicy:@batch.v1.SuccessPolicy 7obackoffLimit:int32 12obackoffLimitPerIndex:int32 13omaxFailedIndexes:int32 4oselector:#apis.meta.v1.LabelSelector 5omanualSelector:bool 6otemplate:@core.v1.PodTemplateSpec 8ottlSecondsAfterFinished:int32 9ocompletionMode:string 10osuspend:bool 14opodReplacementPolicy:string 15omanagedBy:string 17oscheduling:@batch.v1.JobSchedulingConfiguration
+@batch.v1.JobStatus 1rconditions:@batch.v1.JobCondition 2ostartTime:#apis.meta.v1.Time 3ocompletionTime:#apis.meta.v1.Time 4oactive:int32 5osucceeded:int32 6ofailed:int32 11oterminating:int32 7ocompletedIndexes:string 10ofailedIndexes:string 8ouncountedTerminatedPods:@batch.v1.UncountedTerminatedPods 9oready:int32
+@batch.v1.JobTemplateSpec 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@batch.v1.JobSpec
+@batch.v1.PodFailurePolicy 1rrules:@batch.v1.PodFailurePolicyRule
+@batch.v1.PodFailurePolicyOnExitCodesRequirement 1ocontainerName:string 2ooperator:string 3rvalues:int32
+@batch.v1.PodFailurePolicyOnPodConditionsPattern 1otype:string 2ostatus:string
+@batch.v1.PodFailurePolicyRule 1oaction:string 2oonExitCodes:@batch.v1.PodFailurePolicyOnExitCodesRequirement 3ronPodConditions:@batch.v1.PodFailurePolicyOnPodConditionsPattern 4oname:string
+@batch.v1.SuccessPolicy 1rrules:@batch.v1.SuccessPolicyRule
+@batch.v1.SuccessPolicyRule 1osucceededIndexes:string 2osucceededCount:int32
+@batch.v1.UncountedTerminatedPods 1rsucceeded:string 2rfailed:string
+@discovery.v1.Endpoint 1raddresses:string 2oconditions:@discovery.v1.EndpointConditions 3ohostname:string 4otargetRef:@core.v1.ObjectReference 5mdeprecatedTopology:string 6onodeName:string 7ozone:string 8ohints:@discovery.v1.EndpointHints
+@discovery.v1.EndpointConditions 1oready:bool 2oserving:bool 3oterminating:bool
+@discovery.v1.EndpointHints 1rforZones:@discovery.v1.ForZone 2rforNodes:@discovery.v1.ForNode
+@discovery.v1.EndpointPort 1oname:string 2oprotocol:string 3oport:int32 4oappProtocol:string
+@discovery.v1.EndpointSlice 1ometadata:#apis.meta.v1.ObjectMeta 4oaddressType:string 2rendpoints:@discovery.v1.Endpoint 3rports:@discovery.v1.EndpointPort
+@discovery.v1.EndpointSliceList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@discovery.v1.EndpointSlice
+@discovery.v1.ForNode 1oname:string
+@discovery.v1.ForZone 1oname:string
+@events.v1.Event 1ometadata:#apis.meta.v1.ObjectMeta 2oeventTime:#apis.meta.v1.MicroTime 3oseries:@events.v1.EventSeries 4oreportingController:string 5oreportingInstance:string 6oaction:string 7oreason:string 8oregarding:@core.v1.ObjectReference 9orelated:@core.v1.ObjectReference 10onote:string 11otype:string 12odeprecatedSource:@core.v1.EventSource 13odeprecatedFirstTimestamp:#apis.meta.v1.Time 14odeprecatedLastTimestamp:#apis.meta.v1.Time 15odeprecatedCount:int32
+@events.v1.EventList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@events.v1.Event
+@events.v1.EventSeries 1ocount:int32 2olastObservedTime:#apis.meta.v1.MicroTime
+@networking.v1.HTTPIngressPath 1opath:string 3opathType:string 2obackend:@networking.v1.IngressBackend
+@networking.v1.HTTPIngressRuleValue 1rpaths:@networking.v1.HTTPIngressPath
+@networking.v1.IPAddress 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@networking.v1.IPAddressSpec
+@networking.v1.IPAddressList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@networking.v1.IPAddress
+@networking.v1.IPAddressSpec 1oparentRef:@networking.v1.ParentReference
+@networking.v1.IPBlock 1ocidr:string 2rexcept:string
+@networking.v1.Ingress 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@networking.v1.IngressSpec 3ostatus:@networking.v1.IngressStatus
+@networking.v1.IngressBackend 4oservice:@networking.v1.IngressServiceBackend 3oresource:@core.v1.TypedLocalObjectReference
+@networking.v1.IngressClass 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@networking.v1.IngressClassSpec
+@networking.v1.IngressClassList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@networking.v1.IngressClass
+@networking.v1.IngressClassParametersReference 1oaPIGroup:string 2okind:string 3oname:string 4oscope:string 5onamespace:string
+@networking.v1.IngressClassSpec 1ocontroller:string 2oparameters:@networking.v1.IngressClassParametersReference
+@networking.v1.IngressList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@networking.v1.Ingress
+@networking.v1.IngressLoadBalancerIngress 1oip:string 2ohostname:string 4rports:@networking.v1.IngressPortStatus
+@networking.v1.IngressLoadBalancerStatus 1ringress:@networking.v1.IngressLoadBalancerIngress
+@networking.v1.IngressPortStatus 1oport:int32 2oprotocol:string 3oerror:string
+@networking.v1.IngressRule 1ohost:string 2oingressRuleValue:@networking.v1.IngressRuleValue
+@networking.v1.IngressRuleValue 1ohttp:@networking.v1.HTTPIngressRuleValue
+@networking.v1.IngressServiceBackend 1oname:string 2oport:@networking.v1.ServiceBackendPort
+@networking.v1.IngressSpec 4oingressClassName:string 1odefaultBackend:@networking.v1.IngressBackend 2rtls:@networking.v1.IngressTLS 3rrules:@networking.v1.IngressRule
+@networking.v1.IngressStatus 1oloadBalancer:@networking.v1.IngressLoadBalancerStatus
+@networking.v1.IngressTLS 1rhosts:string 2osecretName:string
+@networking.v1.NetworkPolicy 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@networking.v1.NetworkPolicySpec
+@networking.v1.NetworkPolicyEgressRule 1rports:@networking.v1.NetworkPolicyPort 2rto:@networking.v1.NetworkPolicyPeer
+@networking.v1.NetworkPolicyIngressRule 1rports:@networking.v1.NetworkPolicyPort 2rfrom:@networking.v1.NetworkPolicyPeer
+@networking.v1.NetworkPolicyList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@networking.v1.NetworkPolicy
+@networking.v1.NetworkPolicyPeer 1opodSelector:#apis.meta.v1.LabelSelector 2onamespaceSelector:#apis.meta.v1.LabelSelector 3oipBlock:@networking.v1.IPBlock
+@networking.v1.NetworkPolicyPort 1oprotocol:string 2oport:#util.intstr.IntOrString 3oendPort:int32
+@networking.v1.NetworkPolicySpec 1opodSelector:#apis.meta.v1.LabelSelector 2ringress:@networking.v1.NetworkPolicyIngressRule 3regress:@networking.v1.NetworkPolicyEgressRule 4rpolicyTypes:string
+@networking.v1.ParentReference 1ogroup:string 2oresource:string 3onamespace:string 4oname:string
+@networking.v1.ServiceBackendPort 1oname:string 2onumber:int32
+@networking.v1.ServiceCIDR 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@networking.v1.ServiceCIDRSpec 3ostatus:@networking.v1.ServiceCIDRStatus
+@networking.v1.ServiceCIDRList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@networking.v1.ServiceCIDR
+@networking.v1.ServiceCIDRSpec 1rcidrs:string
+@networking.v1.ServiceCIDRStatus 1rconditions:#apis.meta.v1.Condition
+@rbac.v1.AggregationRule 1rclusterRoleSelectors:#apis.meta.v1.LabelSelector
+@rbac.v1.ClusterRole 1ometadata:#apis.meta.v1.ObjectMeta 2rrules:@rbac.v1.PolicyRule 3oaggregationRule:@rbac.v1.AggregationRule
+@rbac.v1.ClusterRoleBinding 1ometadata:#apis.meta.v1.ObjectMeta 2rsubjects:@rbac.v1.Subject 3oroleRef:@rbac.v1.RoleRef
+@rbac.v1.ClusterRoleBindingList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@rbac.v1.ClusterRoleBinding
+@rbac.v1.ClusterRoleList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@rbac.v1.ClusterRole
+@rbac.v1.PolicyRule 1rverbs:string 2rapiGroups:string 3rresources:string 4rresourceNames:string 5rnonResourceURLs:string
+@rbac.v1.Role 1ometadata:#apis.meta.v1.ObjectMeta 2rrules:@rbac.v1.PolicyRule
+@rbac.v1.RoleBinding 1ometadata:#apis.meta.v1.ObjectMeta 2rsubjects:@rbac.v1.Subject 3oroleRef:@rbac.v1.RoleRef
+@rbac.v1.RoleBindingList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@rbac.v1.RoleBinding
+@rbac.v1.RoleList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@rbac.v1.Role
+@rbac.v1.RoleRef 1oapiGroup:string 2okind:string 3oname:string
+@rbac.v1.Subject 1okind:string 2oapiGroup:string 3oname:string 4onamespace:string
+@storage.v1.CSIDriver 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@storage.v1.CSIDriverSpec
+@storage.v1.CSIDriverList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@storage.v1.CSIDriver
+@storage.v1.CSIDriverSpec 1oattachRequired:bool 2opodInfoOnMount:bool 3rvolumeLifecycleModes:string 4ostorageCapacity:bool 5ofsGroupPolicy:string 6rtokenRequests:@storage.v1.TokenRequest 7orequiresRepublish:bool 8oseLinuxMount:bool 9onodeAllocatableUpdatePeriodSeconds:int64 10oserviceAccountTokenInSecrets:bool 11opreventPodSchedulingIfMissing:bool
+@storage.v1.CSINode 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@storage.v1.CSINodeSpec 3ostatus:@storage.v1.CSINodeStatus
+@storage.v1.CSINodeDriver 1oname:string 2onodeID:string 3rtopologyKeys:string 4oallocatable:@storage.v1.VolumeNodeResources
+@storage.v1.CSINodeDriverRegistration 1oname:string 2onodeID:string
+@storage.v1.CSINodeList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@storage.v1.CSINode
+@storage.v1.CSINodeSpec 1rdrivers:@storage.v1.CSINodeDriver 2rdriverRegistrations:@storage.v1.CSINodeDriverRegistration
+@storage.v1.CSINodeStatus 1rstorageHealth:@storage.v1.StorageHealth
+@storage.v1.CSIStorageCapacity 1ometadata:#apis.meta.v1.ObjectMeta 2onodeTopology:#apis.meta.v1.LabelSelector 3ostorageClassName:string 4ocapacity:#api.resource.Quantity 5omaximumVolumeSize:#api.resource.Quantity
+@storage.v1.CSIStorageCapacityList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@storage.v1.CSIStorageCapacity
+@storage.v1.StorageClass 1ometadata:#apis.meta.v1.ObjectMeta 2oprovisioner:string 3mparameters:string 4oreclaimPolicy:string 5rmountOptions:string 6oallowVolumeExpansion:bool 7ovolumeBindingMode:string 8rallowedTopologies:@core.v1.TopologySelectorTerm
+@storage.v1.StorageClassList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@storage.v1.StorageClass
+@storage.v1.StorageHealth 1oname:string 2rhealthConditions:@storage.v1.StorageHealthCondition
+@storage.v1.StorageHealthCondition 1ostatus:string 2oreason:string 3omessage:string 4oaccessMode:string 5ovolumeMode:string 6olastTransitionTime:#apis.meta.v1.Time
+@storage.v1.TokenRequest 1oaudience:string 2oexpirationSeconds:int64
+@storage.v1.VolumeAttachment 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@storage.v1.VolumeAttachmentSpec 3ostatus:@storage.v1.VolumeAttachmentStatus
+@storage.v1.VolumeAttachmentList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@storage.v1.VolumeAttachment
+@storage.v1.VolumeAttachmentSource 1opersistentVolumeName:string 2oinlineVolumeSpec:@core.v1.PersistentVolumeSpec
+@storage.v1.VolumeAttachmentSpec 1oattacher:string 2osource:@storage.v1.VolumeAttachmentSource 3onodeName:string
+@storage.v1.VolumeAttachmentStatus 1oattached:bool 2mattachmentMetadata:string 3oattachError:@storage.v1.VolumeError 4odetachError:@storage.v1.VolumeError
+@storage.v1.VolumeAttributesClass 1ometadata:#apis.meta.v1.ObjectMeta 2odriverName:string 3mparameters:string
+@storage.v1.VolumeAttributesClassList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@storage.v1.VolumeAttributesClass
+@storage.v1.VolumeError 1otime:#apis.meta.v1.Time 2omessage:string 3oerrorCode:int32
+@storage.v1.VolumeNodeResources 1ocount:int32
+@policy.v1.Eviction 1ometadata:#apis.meta.v1.ObjectMeta 2odeleteOptions:#apis.meta.v1.DeleteOptions
+@policy.v1.PodDisruptionBudget 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@policy.v1.PodDisruptionBudgetSpec 3ostatus:@policy.v1.PodDisruptionBudgetStatus
+@policy.v1.PodDisruptionBudgetList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@policy.v1.PodDisruptionBudget
+@policy.v1.PodDisruptionBudgetSpec 1ominAvailable:#util.intstr.IntOrString 2oselector:#apis.meta.v1.LabelSelector 3omaxUnavailable:#util.intstr.IntOrString 4ounhealthyPodEvictionPolicy:string
+@policy.v1.PodDisruptionBudgetStatus 1oobservedGeneration:int64 2mdisruptedPods:#apis.meta.v1.Time 3odisruptionsAllowed:int32 4ocurrentHealthy:int32 5odesiredHealthy:int32 6oexpectedPods:int32 7rconditions:#apis.meta.v1.Condition
+@autoscaling.v1.ContainerResourceMetricSource 1oname:string 2otargetAverageUtilization:int32 3otargetAverageValue:#api.resource.Quantity 5ocontainer:string
+@autoscaling.v1.ContainerResourceMetricStatus 1oname:string 2ocurrentAverageUtilization:int32 3ocurrentAverageValue:#api.resource.Quantity 4ocontainer:string
+@autoscaling.v1.CrossVersionObjectReference 1okind:string 2oname:string 3oapiVersion:string
+@autoscaling.v1.ExternalMetricSource 1ometricName:string 2ometricSelector:#apis.meta.v1.LabelSelector 3otargetValue:#api.resource.Quantity 4otargetAverageValue:#api.resource.Quantity
+@autoscaling.v1.ExternalMetricStatus 1ometricName:string 2ometricSelector:#apis.meta.v1.LabelSelector 3ocurrentValue:#api.resource.Quantity 4ocurrentAverageValue:#api.resource.Quantity
+@autoscaling.v1.HorizontalPodAutoscaler 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@autoscaling.v1.HorizontalPodAutoscalerSpec 3ostatus:@autoscaling.v1.HorizontalPodAutoscalerStatus
+@autoscaling.v1.HorizontalPodAutoscalerCondition 1otype:string 2ostatus:string 3olastTransitionTime:#apis.meta.v1.Time 4oreason:string 5omessage:string 6oobservedGeneration:int64
+@autoscaling.v1.HorizontalPodAutoscalerList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@autoscaling.v1.HorizontalPodAutoscaler
+@autoscaling.v1.HorizontalPodAutoscalerSpec 1oscaleTargetRef:@autoscaling.v1.CrossVersionObjectReference 2ominReplicas:int32 3omaxReplicas:int32 4otargetCPUUtilizationPercentage:int32
+@autoscaling.v1.HorizontalPodAutoscalerStatus 1oobservedGeneration:int64 2olastScaleTime:#apis.meta.v1.Time 3ocurrentReplicas:int32 4odesiredReplicas:int32 5ocurrentCPUUtilizationPercentage:int32
+@autoscaling.v1.MetricSpec 1otype:string 2oobject:@autoscaling.v1.ObjectMetricSource 3opods:@autoscaling.v1.PodsMetricSource 4oresource:@autoscaling.v1.ResourceMetricSource 7ocontainerResource:@autoscaling.v1.ContainerResourceMetricSource 5oexternal:@autoscaling.v1.ExternalMetricSource
+@autoscaling.v1.MetricStatus 1otype:string 2oobject:@autoscaling.v1.ObjectMetricStatus 3opods:@autoscaling.v1.PodsMetricStatus 4oresource:@autoscaling.v1.ResourceMetricStatus 7ocontainerResource:@autoscaling.v1.ContainerResourceMetricStatus 5oexternal:@autoscaling.v1.ExternalMetricStatus
+@autoscaling.v1.ObjectMetricSource 1otarget:@autoscaling.v1.CrossVersionObjectReference 2ometricName:string 3otargetValue:#api.resource.Quantity 4oselector:#apis.meta.v1.LabelSelector 5oaverageValue:#api.resource.Quantity
+@autoscaling.v1.ObjectMetricStatus 1otarget:@autoscaling.v1.CrossVersionObjectReference 2ometricName:string 3ocurrentValue:#api.resource.Quantity 4oselector:#apis.meta.v1.LabelSelector 5oaverageValue:#api.resource.Quantity
+@autoscaling.v1.PodsMetricSource 1ometricName:string 2otargetAverageValue:#api.resource.Quantity 3oselector:#apis.meta.v1.LabelSelector
+@autoscaling.v1.PodsMetricStatus 1ometricName:string 2ocurrentAverageValue:#api.resource.Quantity 3oselector:#apis.meta.v1.LabelSelector
+@autoscaling.v1.ResourceMetricSource 1oname:string 2otargetAverageUtilization:int32 3otargetAverageValue:#api.resource.Quantity
+@autoscaling.v1.ResourceMetricStatus 1oname:string 2ocurrentAverageUtilization:int32 3ocurrentAverageValue:#api.resource.Quantity
+@autoscaling.v1.Scale 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@autoscaling.v1.ScaleSpec 3ostatus:@autoscaling.v1.ScaleStatus
+@autoscaling.v1.ScaleSpec 1oreplicas:int32
+@autoscaling.v1.ScaleStatus 1oreplicas:int32 2oselector:string
+@autoscaling.v2.ContainerResourceMetricSource 1oname:string 2otarget:@autoscaling.v2.MetricTarget 3ocontainer:string
+@autoscaling.v2.ContainerResourceMetricStatus 1oname:string 2ocurrent:@autoscaling.v2.MetricValueStatus 3ocontainer:string
+@autoscaling.v2.CrossVersionObjectReference 1okind:string 2oname:string 3oapiVersion:string
+@autoscaling.v2.ExternalMetricSource 1ometric:@autoscaling.v2.MetricIdentifier 2otarget:@autoscaling.v2.MetricTarget
+@autoscaling.v2.ExternalMetricStatus 1ometric:@autoscaling.v2.MetricIdentifier 2ocurrent:@autoscaling.v2.MetricValueStatus
+@autoscaling.v2.HPAScalingPolicy 1otype:string 2ovalue:int32 3operiodSeconds:int32
+@autoscaling.v2.HPAScalingRules 3ostabilizationWindowSeconds:int32 1oselectPolicy:string 2rpolicies:@autoscaling.v2.HPAScalingPolicy 4otolerance:#api.resource.Quantity
+@autoscaling.v2.HorizontalPodAutoscaler 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@autoscaling.v2.HorizontalPodAutoscalerSpec 3ostatus:@autoscaling.v2.HorizontalPodAutoscalerStatus
+@autoscaling.v2.HorizontalPodAutoscalerBehavior 1oscaleUp:@autoscaling.v2.HPAScalingRules 2oscaleDown:@autoscaling.v2.HPAScalingRules
+@autoscaling.v2.HorizontalPodAutoscalerCondition 1otype:string 2ostatus:string 3olastTransitionTime:#apis.meta.v1.Time 4oreason:string 5omessage:string 6oobservedGeneration:int64
+@autoscaling.v2.HorizontalPodAutoscalerList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@autoscaling.v2.HorizontalPodAutoscaler
+@autoscaling.v2.HorizontalPodAutoscalerSpec 1oscaleTargetRef:@autoscaling.v2.CrossVersionObjectReference 2ominReplicas:int32 3omaxReplicas:int32 4rmetrics:@autoscaling.v2.MetricSpec 5obehavior:@autoscaling.v2.HorizontalPodAutoscalerBehavior
+@autoscaling.v2.HorizontalPodAutoscalerStatus 1oobservedGeneration:int64 2olastScaleTime:#apis.meta.v1.Time 3ocurrentReplicas:int32 4odesiredReplicas:int32 5rcurrentMetrics:@autoscaling.v2.MetricStatus 6rconditions:@autoscaling.v2.HorizontalPodAutoscalerCondition
+@autoscaling.v2.MetricIdentifier 1oname:string 2oselector:#apis.meta.v1.LabelSelector
+@autoscaling.v2.MetricSpec 1otype:string 2oobject:@autoscaling.v2.ObjectMetricSource 3opods:@autoscaling.v2.PodsMetricSource 4oresource:@autoscaling.v2.ResourceMetricSource 7ocontainerResource:@autoscaling.v2.ContainerResourceMetricSource 5oexternal:@autoscaling.v2.ExternalMetricSource
+@autoscaling.v2.MetricStatus 1otype:string 2oobject:@autoscaling.v2.ObjectMetricStatus 3opods:@autoscaling.v2.PodsMetricStatus 4oresource:@autoscaling.v2.ResourceMetricStatus 7ocontainerResource:@autoscaling.v2.ContainerResourceMetricStatus 5oexternal:@autoscaling.v2.ExternalMetricStatus
+@autoscaling.v2.MetricTarget 1otype:string 2ovalue:#api.resource.Quantity 3oaverageValue:#api.resource.Quantity 4oaverageUtilization:int32
+@autoscaling.v2.MetricValueStatus 1ovalue:#api.resource.Quantity 2oaverageValue:#api.resource.Quantity 3oaverageUtilization:int32
+@autoscaling.v2.ObjectMetricSource 1odescribedObject:@autoscaling.v2.CrossVersionObjectReference 2otarget:@autoscaling.v2.MetricTarget 3ometric:@autoscaling.v2.MetricIdentifier
+@autoscaling.v2.ObjectMetricStatus 1ometric:@autoscaling.v2.MetricIdentifier 2ocurrent:@autoscaling.v2.MetricValueStatus 3odescribedObject:@autoscaling.v2.CrossVersionObjectReference
+@autoscaling.v2.PodsMetricSource 1ometric:@autoscaling.v2.MetricIdentifier 2otarget:@autoscaling.v2.MetricTarget
+@autoscaling.v2.PodsMetricStatus 1ometric:@autoscaling.v2.MetricIdentifier 2ocurrent:@autoscaling.v2.MetricValueStatus
+@autoscaling.v2.ResourceMetricSource 1oname:string 2otarget:@autoscaling.v2.MetricTarget
+@autoscaling.v2.ResourceMetricStatus 1oname:string 2ocurrent:@autoscaling.v2.MetricValueStatus
+@coordination.v1.Lease 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@coordination.v1.LeaseSpec
+@coordination.v1.LeaseList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@coordination.v1.Lease
+@coordination.v1.LeaseSpec 1oholderIdentity:string 2oleaseDurationSeconds:int32 3oacquireTime:#apis.meta.v1.MicroTime 4orenewTime:#apis.meta.v1.MicroTime 5oleaseTransitions:int32 6ostrategy:string 7opreferredHolder:string
+@scheduling.v1.PriorityClass 1ometadata:#apis.meta.v1.ObjectMeta 2ovalue:int32 3oglobalDefault:bool 4odescription:string 5opreemptionPolicy:string
+@scheduling.v1.PriorityClassList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@scheduling.v1.PriorityClass
+@scheduling.v1.WorkloadCompositePodGroupAllDisruptionMode 
+@scheduling.v1.WorkloadCompositePodGroupBasicSchedulingPolicy 
+@scheduling.v1.WorkloadCompositePodGroupDisruptionMode 1osingle:@scheduling.v1.WorkloadCompositePodGroupSingleDisruptionMode 2oall:@scheduling.v1.WorkloadCompositePodGroupAllDisruptionMode
+@scheduling.v1.WorkloadCompositePodGroupGangSchedulingPolicy 1ominGroupCount:int32
+@scheduling.v1.WorkloadCompositePodGroupSchedulingConstraints 1rtopology:@scheduling.v1.WorkloadTopologyConstraint
+@scheduling.v1.WorkloadCompositePodGroupSchedulingPolicy 1obasic:@scheduling.v1.WorkloadCompositePodGroupBasicSchedulingPolicy 2ogang:@scheduling.v1.WorkloadCompositePodGroupGangSchedulingPolicy
+@scheduling.v1.WorkloadCompositePodGroupSingleDisruptionMode 
+@scheduling.v1.WorkloadPodGroupAllDisruptionMode 
+@scheduling.v1.WorkloadPodGroupBasicSchedulingPolicy 
+@scheduling.v1.WorkloadPodGroupDisruptionMode 1osingle:@scheduling.v1.WorkloadPodGroupSingleDisruptionMode 2oall:@scheduling.v1.WorkloadPodGroupAllDisruptionMode
+@scheduling.v1.WorkloadPodGroupGangSchedulingPolicy 1ominCount:int32
+@scheduling.v1.WorkloadPodGroupResourceClaim 1oname:string 2oresourceClaimName:string 3oresourceClaimTemplateName:string
+@scheduling.v1.WorkloadPodGroupSchedulingConstraints 1rtopology:@scheduling.v1.WorkloadTopologyConstraint
+@scheduling.v1.WorkloadPodGroupSchedulingPolicy 1obasic:@scheduling.v1.WorkloadPodGroupBasicSchedulingPolicy 2ogang:@scheduling.v1.WorkloadPodGroupGangSchedulingPolicy
+@scheduling.v1.WorkloadPodGroupSingleDisruptionMode 
+@scheduling.v1.WorkloadTopologyConstraint 1okey:string
+@admissionregistration.v1.ApplyConfiguration 1oexpression:string
+@admissionregistration.v1.AuditAnnotation 1okey:string 2ovalueExpression:string
+@admissionregistration.v1.ExpressionWarning 2ofieldRef:string 3owarning:string
+@admissionregistration.v1.JSONPatch 1oexpression:string
+@admissionregistration.v1.MatchCondition 1oname:string 2oexpression:string
+@admissionregistration.v1.MatchResources 1onamespaceSelector:#apis.meta.v1.LabelSelector 2oobjectSelector:#apis.meta.v1.LabelSelector 3rresourceRules:@admissionregistration.v1.NamedRuleWithOperations 4rexcludeResourceRules:@admissionregistration.v1.NamedRuleWithOperations 7omatchPolicy:string
+@admissionregistration.v1.MutatingAdmissionPolicy 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@admissionregistration.v1.MutatingAdmissionPolicySpec
+@admissionregistration.v1.MutatingAdmissionPolicyBinding 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@admissionregistration.v1.MutatingAdmissionPolicyBindingSpec
+@admissionregistration.v1.MutatingAdmissionPolicyBindingList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@admissionregistration.v1.MutatingAdmissionPolicyBinding
+@admissionregistration.v1.MutatingAdmissionPolicyBindingSpec 1opolicyName:string 2oparamRef:@admissionregistration.v1.ParamRef 3omatchResources:@admissionregistration.v1.MatchResources
+@admissionregistration.v1.MutatingAdmissionPolicyList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@admissionregistration.v1.MutatingAdmissionPolicy
+@admissionregistration.v1.MutatingAdmissionPolicySpec 1oparamKind:@admissionregistration.v1.ParamKind 2omatchConstraints:@admissionregistration.v1.MatchResources 3rvariables:@admissionregistration.v1.Variable 4rmutations:@admissionregistration.v1.Mutation 5ofailurePolicy:string 6rmatchConditions:@admissionregistration.v1.MatchCondition 7oreinvocationPolicy:string
+@admissionregistration.v1.MutatingWebhook 1oname:string 2oclientConfig:@admissionregistration.v1.WebhookClientConfig 3rrules:@admissionregistration.v1.RuleWithOperations 4ofailurePolicy:string 9omatchPolicy:string 5onamespaceSelector:#apis.meta.v1.LabelSelector 11oobjectSelector:#apis.meta.v1.LabelSelector 6osideEffects:string 7otimeoutSeconds:int32 8radmissionReviewVersions:string 10oreinvocationPolicy:string 12rmatchConditions:@admissionregistration.v1.MatchCondition
+@admissionregistration.v1.MutatingWebhookConfiguration 1ometadata:#apis.meta.v1.ObjectMeta 2rWebhooks:@admissionregistration.v1.MutatingWebhook
+@admissionregistration.v1.MutatingWebhookConfigurationList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@admissionregistration.v1.MutatingWebhookConfiguration
+@admissionregistration.v1.Mutation 2opatchType:string 3oapplyConfiguration:@admissionregistration.v1.ApplyConfiguration 4ojsonPatch:@admissionregistration.v1.JSONPatch
+@admissionregistration.v1.NamedRuleWithOperations 1rresourceNames:string 2oruleWithOperations:@admissionregistration.v1.RuleWithOperations
+@admissionregistration.v1.ParamKind 1oapiVersion:string 2okind:string
+@admissionregistration.v1.ParamRef 1oname:string 2onamespace:string 3oselector:#apis.meta.v1.LabelSelector 4oparameterNotFoundAction:string
+@admissionregistration.v1.Rule 1rapiGroups:string 2rapiVersions:string 3rresources:string 4oscope:string
+@admissionregistration.v1.RuleWithOperations 1roperations:string 2orule:@admissionregistration.v1.Rule
+@admissionregistration.v1.ServiceReference 1onamespace:string 2oname:string 3opath:string 4oport:int32
+@admissionregistration.v1.TypeChecking 1rexpressionWarnings:@admissionregistration.v1.ExpressionWarning
+@admissionregistration.v1.ValidatingAdmissionPolicy 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@admissionregistration.v1.ValidatingAdmissionPolicySpec 3ostatus:@admissionregistration.v1.ValidatingAdmissionPolicyStatus
+@admissionregistration.v1.ValidatingAdmissionPolicyBinding 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@admissionregistration.v1.ValidatingAdmissionPolicyBindingSpec
+@admissionregistration.v1.ValidatingAdmissionPolicyBindingList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@admissionregistration.v1.ValidatingAdmissionPolicyBinding
+@admissionregistration.v1.ValidatingAdmissionPolicyBindingSpec 1opolicyName:string 2oparamRef:@admissionregistration.v1.ParamRef 3omatchResources:@admissionregistration.v1.MatchResources 4rvalidationActions:string
+@admissionregistration.v1.ValidatingAdmissionPolicyList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@admissionregistration.v1.ValidatingAdmissionPolicy
+@admissionregistration.v1.ValidatingAdmissionPolicySpec 1oparamKind:@admissionregistration.v1.ParamKind 2omatchConstraints:@admissionregistration.v1.MatchResources 3rvalidations:@admissionregistration.v1.Validation 4ofailurePolicy:string 5rauditAnnotations:@admissionregistration.v1.AuditAnnotation 6rmatchConditions:@admissionregistration.v1.MatchCondition 7rvariables:@admissionregistration.v1.Variable
+@admissionregistration.v1.ValidatingAdmissionPolicyStatus 1oobservedGeneration:int64 2otypeChecking:@admissionregistration.v1.TypeChecking 3rconditions:#apis.meta.v1.Condition
+@admissionregistration.v1.ValidatingWebhook 1oname:string 2oclientConfig:@admissionregistration.v1.WebhookClientConfig 3rrules:@admissionregistration.v1.RuleWithOperations 4ofailurePolicy:string 9omatchPolicy:string 5onamespaceSelector:#apis.meta.v1.LabelSelector 10oobjectSelector:#apis.meta.v1.LabelSelector 6osideEffects:string 7otimeoutSeconds:int32 8radmissionReviewVersions:string 11rmatchConditions:@admissionregistration.v1.MatchCondition
+@admissionregistration.v1.ValidatingWebhookConfiguration 1ometadata:#apis.meta.v1.ObjectMeta 2rWebhooks:@admissionregistration.v1.ValidatingWebhook
+@admissionregistration.v1.ValidatingWebhookConfigurationList 1ometadata:#apis.meta.v1.ListMeta 2ritems:@admissionregistration.v1.ValidatingWebhookConfiguration
+@admissionregistration.v1.Validation 1oExpression:string 2omessage:string 3oreason:string 4omessageExpression:string
+@admissionregistration.v1.Variable 1oName:string 2oExpression:string
+@admissionregistration.v1.WebhookClientConfig 3ourl:string 1oservice:@admissionregistration.v1.ServiceReference 2ocaBundle:bytes
+@authorization.v1.AuthorizationOptions 1rhandledDecisionTypes:string
+@authorization.v1.Condition 1oid:string 2ocondition:string 3otype:string 4odescription:string
+@authorization.v1.ConditionsAwareDecision 1otype:string 2odeny:@authorization.v1.UnconditionalDecision 3onoOpinion:@authorization.v1.UnconditionalDecision 4oallow:@authorization.v1.UnconditionalDecision 5oconditionsMap:@authorization.v1.ConditionsMap 6runion:@authorization.v1.NamedConditionsAwareDecision
+@authorization.v1.ConditionsMap 1rdenyConditions:@authorization.v1.Condition 2rnoOpinionConditions:@authorization.v1.Condition 3rallowConditions:@authorization.v1.Condition
+@authorization.v1.ExtraValue 1ritems:string
+@authorization.v1.FieldSelectorAttributes 1orawSelector:string 2rrequirements:#apis.meta.v1.FieldSelectorRequirement
+@authorization.v1.LabelSelectorAttributes 1orawSelector:string 2rrequirements:#apis.meta.v1.LabelSelectorRequirement
+@authorization.v1.LocalSubjectAccessReview 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@authorization.v1.SubjectAccessReviewSpec 3ostatus:@authorization.v1.SubjectAccessReviewStatus
+@authorization.v1.NamedConditionsAwareDecision 1oauthorizerName:string 2odecision:@authorization.v1.ConditionsAwareDecision
+@authorization.v1.NonResourceAttributes 1opath:string 2overb:string
+@authorization.v1.NonResourceRule 1rverbs:string 2rnonResourceURLs:string
+@authorization.v1.ResourceAttributes 1onamespace:string 2overb:string 3ogroup:string 4oversion:string 5oresource:string 6osubresource:string 7oname:string 8ofieldSelector:@authorization.v1.FieldSelectorAttributes 9olabelSelector:@authorization.v1.LabelSelectorAttributes
+@authorization.v1.ResourceRule 1rverbs:string 2rapiGroups:string 3rresources:string 4rresourceNames:string
+@authorization.v1.SelfSubjectAccessReview 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@authorization.v1.SelfSubjectAccessReviewSpec 3ostatus:@authorization.v1.SubjectAccessReviewStatus
+@authorization.v1.SelfSubjectAccessReviewSpec 1oresourceAttributes:@authorization.v1.ResourceAttributes 2ononResourceAttributes:@authorization.v1.NonResourceAttributes 3oauthorizationOptions:@authorization.v1.AuthorizationOptions
+@authorization.v1.SelfSubjectRulesReview 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@authorization.v1.SelfSubjectRulesReviewSpec 3ostatus:@authorization.v1.SubjectRulesReviewStatus
+@authorization.v1.SelfSubjectRulesReviewSpec 1onamespace:string
+@authorization.v1.SubjectAccessReview 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@authorization.v1.SubjectAccessReviewSpec 3ostatus:@authorization.v1.SubjectAccessReviewStatus
+@authorization.v1.SubjectAccessReviewSpec 1oresourceAttributes:@authorization.v1.ResourceAttributes 2ononResourceAttributes:@authorization.v1.NonResourceAttributes 3ouser:string 4rgroups:string 5mextra:@authorization.v1.ExtraValue 6ouid:string 7oauthorizationOptions:@authorization.v1.AuthorizationOptions
+@authorization.v1.SubjectAccessReviewStatus 1oallowed:bool 4odenied:bool 2oreason:string 3oevaluationError:string 5oconditionalDecision:@authorization.v1.ConditionsAwareDecision
+@authorization.v1.SubjectRulesReviewStatus 1rresourceRules:@authorization.v1.ResourceRule 2rnonResourceRules:@authorization.v1.NonResourceRule 3oincomplete:bool 4oevaluationError:string
+@authorization.v1.UnconditionalDecision 1oreason:string 2oevaluationError:string
+@authentication.v1.AttestationValue 1ritems:string
+@authentication.v1.BoundObjectReference 1okind:string 2oapiVersion:string 3oname:string 4ouID:string
+@authentication.v1.ExtraValue 1ritems:string
+@authentication.v1.SelfSubjectReview 1ometadata:#apis.meta.v1.ObjectMeta 2ostatus:@authentication.v1.SelfSubjectReviewStatus
+@authentication.v1.SelfSubjectReviewStatus 1ouserInfo:@authentication.v1.UserInfo
+@authentication.v1.TokenRequest 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@authentication.v1.TokenRequestSpec 3ostatus:@authentication.v1.TokenRequestStatus
+@authentication.v1.TokenRequestSpec 1raudiences:string 4oexpirationSeconds:int64 3oboundObjectRef:@authentication.v1.BoundObjectReference 5mattestations:@authentication.v1.AttestationValue
+@authentication.v1.TokenRequestStatus 1otoken:string 2oexpirationTimestamp:#apis.meta.v1.Time
+@authentication.v1.TokenReview 1ometadata:#apis.meta.v1.ObjectMeta 2ospec:@authentication.v1.TokenReviewSpec 3ostatus:@authentication.v1.TokenReviewStatus
+@authentication.v1.TokenReviewSpec 1otoken:string 2raudiences:string
+@authentication.v1.TokenReviewStatus 1oauthenticated:bool 2ouser:@authentication.v1.UserInfo 4raudiences:string 3oerror:string
+@authentication.v1.UserInfo 1ousername:string 2ouid:string 3rgroups:string 4mextra:@authentication.v1.ExtraValue
+#apis.meta.v1.APIGroup 1oname:string 2rversions:#apis.meta.v1.GroupVersionForDiscovery 3opreferredVersion:#apis.meta.v1.GroupVersionForDiscovery 4rserverAddressByClientCIDRs:#apis.meta.v1.ServerAddressByClientCIDR
+#apis.meta.v1.APIGroupList 1rgroups:#apis.meta.v1.APIGroup
+#apis.meta.v1.APIResource 1oname:string 6osingularName:string 2onamespaced:bool 8ogroup:string 9oversion:string 3okind:string 4overbs:#apis.meta.v1.Verbs 5rshortNames:string 7rcategories:string 10ostorageVersionHash:string
+#apis.meta.v1.APIResourceList 1ogroupVersion:string 2rresources:#apis.meta.v1.APIResource
+#apis.meta.v1.APIVersions 1rversions:string 2rserverAddressByClientCIDRs:#apis.meta.v1.ServerAddressByClientCIDR
+#apis.meta.v1.ApplyOptions 1rdryRun:string 2oforce:bool 3ofieldManager:string
+#apis.meta.v1.Condition 1otype:string 2ostatus:string 3oobservedGeneration:int64 4olastTransitionTime:#apis.meta.v1.Time 5oreason:string 6omessage:string
+#apis.meta.v1.CreateOptions 1rdryRun:string 3ofieldManager:string 4ofieldValidation:string
+#apis.meta.v1.DeleteOptions 1ogracePeriodSeconds:int64 2opreconditions:#apis.meta.v1.Preconditions 3oorphanDependents:bool 4opropagationPolicy:string 5rdryRun:string 6oignoreStoreReadErrorWithClusterBreakingPotential:bool
+#apis.meta.v1.Duration 1oduration:int64
+#apis.meta.v1.FieldSelectorRequirement 1okey:string 2ooperator:string 3rvalues:string
+#apis.meta.v1.FieldsV1 
+#apis.meta.v1.GetOptions 1oresourceVersion:string
+#apis.meta.v1.GroupKind 1ogroup:string 2okind:string
+#apis.meta.v1.GroupResource 1ogroup:string 2oresource:string
+#apis.meta.v1.GroupVersion 1ogroup:string 2oversion:string
+#apis.meta.v1.GroupVersionForDiscovery 1ogroupVersion:string 2oversion:string
+#apis.meta.v1.GroupVersionKind 1ogroup:string 2oversion:string 3okind:string
+#apis.meta.v1.GroupVersionResource 1ogroup:string 2oversion:string 3oresource:string
+#apis.meta.v1.LabelSelector 1mmatchLabels:string 2rmatchExpressions:#apis.meta.v1.LabelSelectorRequirement
+#apis.meta.v1.LabelSelectorRequirement 1okey:string 2ooperator:string 3rvalues:string
+#apis.meta.v1.List 1ometadata:#apis.meta.v1.ListMeta 2ritems:#runtime.RawExtension
+#apis.meta.v1.ListMeta 1oselfLink:string 2oresourceVersion:string 3ocontinue:string 4oremainingItemCount:int64 5oshardInfo:#apis.meta.v1.ShardInfo
+#apis.meta.v1.ListOptions 1olabelSelector:string 2ofieldSelector:string 3owatch:bool 9oallowWatchBookmarks:bool 4oresourceVersion:string 10oresourceVersionMatch:string 5otimeoutSeconds:int64 7olimit:int64 8ocontinue:string 11osendInitialEvents:bool 15oshardSelector:string
+#apis.meta.v1.ManagedFieldsEntry 1omanager:string 2ooperation:string 3oapiVersion:string 4otime:#apis.meta.v1.Time 6ofieldsType:string 7ofieldsV1:#apis.meta.v1.FieldsV1 8osubresource:string
+#apis.meta.v1.MicroTime 1oseconds:int64 2onanos:int32
+#apis.meta.v1.ObjectMeta 1oname:string 2ogenerateName:string 3onamespace:string 4oselfLink:string 5ouid:string 6oresourceVersion:string 7ogeneration:int64 8ocreationTimestamp:#apis.meta.v1.Time 9odeletionTimestamp:#apis.meta.v1.Time 10odeletionGracePeriodSeconds:int64 11mlabels:string 12mannotations:string 13rownerReferences:#apis.meta.v1.OwnerReference 14rfinalizers:string 17rmanagedFields:#apis.meta.v1.ManagedFieldsEntry
+#apis.meta.v1.OwnerReference 5oapiVersion:string 1okind:string 3oname:string 4ouid:string 6ocontroller:bool 7oblockOwnerDeletion:bool
+#apis.meta.v1.PartialObjectMetadata 1ometadata:#apis.meta.v1.ObjectMeta
+#apis.meta.v1.PartialObjectMetadataList 1ometadata:#apis.meta.v1.ListMeta 2ritems:#apis.meta.v1.PartialObjectMetadata
+#apis.meta.v1.Patch 
+#apis.meta.v1.PatchOptions 1rdryRun:string 2oforce:bool 3ofieldManager:string 4ofieldValidation:string
+#apis.meta.v1.Preconditions 1ouid:string 2oresourceVersion:string
+#apis.meta.v1.RootPaths 1rpaths:string
+#apis.meta.v1.ServerAddressByClientCIDR 1oclientCIDR:string 2oserverAddress:string
+#apis.meta.v1.ShardInfo 1oselector:string
+#apis.meta.v1.Status 1ometadata:#apis.meta.v1.ListMeta 2ostatus:string 3omessage:string 4oreason:string 5odetails:#apis.meta.v1.StatusDetails 6ocode:int32
+#apis.meta.v1.StatusCause 1oreason:string 2omessage:string 3ofield:string
+#apis.meta.v1.StatusDetails 1oname:string 2ogroup:string 3okind:string 6ouid:string 4rcauses:#apis.meta.v1.StatusCause 5oretryAfterSeconds:int32
+#apis.meta.v1.TableOptions 1oincludeObject:string
+#apis.meta.v1.Time 1oseconds:int64 2onanos:int32
+#apis.meta.v1.Timestamp 1oseconds:int64 2onanos:int32
+#apis.meta.v1.TypeMeta 1okind:string 2oapiVersion:string
+#apis.meta.v1.UpdateOptions 1rdryRun:string 2ofieldManager:string 3ofieldValidation:string
+#apis.meta.v1.Verbs 1ritems:string
+#apis.meta.v1.WatchEvent 1otype:string 2oobject:#runtime.RawExtension

@@ -1,0 +1,667 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// defaults fills in what clients read back.
+func defaults(rs *Res, o M) {
+	if rs.crd != nil {
+		return
+	}
+	switch rs.Plural {
+	case "pods":
+		podDefaults(obj(o, "spec"))
+		def(o, M{"phase": "Pending"}, "status")
+	case "jobs":
+		def(o, 1, "spec", "parallelism")
+		if get(o, "spec", "completions") == nil {
+			set(o, get(o, "spec", "parallelism"), "spec", "completions")
+		}
+		def(o, 6, "spec", "backoffLimit")
+		def(o, M{}, "status")
+		podDefaults(obj(o, "spec", "template", "spec"))
+	case "deployments", "replicasets", "statefulsets", "daemonsets":
+		if !rs.is("daemonsets") {
+			def(o, 1, "spec", "replicas")
+		}
+		def(o, M{}, "status")
+		podDefaults(obj(o, "spec", "template", "spec"))
+	case "services":
+		def(o, "ClusterIP", "spec", "type")
+		def(o, M{"loadBalancer": M{}}, "status")
+		if t := str(o, "spec", "type"); t != "ExternalName" && get(o, "spec", "clusterIP") == nil {
+			set(o, freeServiceIP(), "spec", "clusterIP")
+			set(o, A{get(o, "spec", "clusterIP")}, "spec", "clusterIPs")
+		}
+		for i, p := range arr(o, "spec", "ports") {
+			p := p.(M)
+			def(p, "TCP", "protocol")
+			if get(p, "targetPort") == nil {
+				p["targetPort"] = p["port"]
+			}
+			if t := str(o, "spec", "type"); (t == "NodePort" || t == "LoadBalancer") && get(p, "nodePort") == nil {
+				p["nodePort"] = 30000 + (int(time.Now().UnixMilli())+i)%2700
+			}
+		}
+	case "secrets":
+		def(o, "Opaque", "type")
+		for k, v := range obj(o, "stringData") {
+			set(o, b64(fmt.Sprint(v)), "data", k)
+		}
+		delete(o, "stringData")
+	case "persistentvolumeclaims":
+		def(o, "local", "spec", "storageClassName")
+		def(o, "Filesystem", "spec", "volumeMode")
+		def(o, M{"phase": "Pending"}, "status")
+	case "namespaces":
+		def(o, M{"phase": "Active"}, "status")
+	}
+}
+func podDefaults(s M) {
+	if s == nil {
+		return
+	}
+	def(s, "Always", "restartPolicy")
+	def(s, 30, "terminationGracePeriodSeconds")
+	def(s, "ClusterFirst", "dnsPolicy")
+	def(s, "default", "serviceAccountName")
+	def(s, "default-scheduler", "schedulerName")
+	def(s, M{}, "securityContext")
+	for _, l := range []string{"initContainers", "containers"} {
+		for _, c := range arr(s, l) {
+			def(c.(M), "IfNotPresent", "imagePullPolicy")
+			def(c.(M), M{}, "resources")
+		}
+	}
+}
+func freeServiceIP() string {
+	used := map[string]bool{}
+	for _, s := range st.list(res("services"), "") {
+		used[str(s, "spec", "clusterIP")] = true
+	}
+	for i := 10; ; i++ {
+		if ip := fmt.Sprintf("10.96.%d.%d", i/250, i%250+1); !used[ip] {
+			return ip
+		}
+	}
+}
+
+func condition(t string, yes bool, reason string) M {
+	s := "False"
+	if yes {
+		s = "True"
+	}
+	return M{"type": t, "status": s, "reason": reason, "lastTransitionTime": stamp(), "lastUpdateTime": stamp(), "message": ""}
+}
+
+// conditions keeps the time of a condition that didn't change.
+func setConditions(o M, cs ...M) {
+	old := arr(o, "status", "conditions")
+	var out A
+	for _, c := range cs {
+		for _, x := range old {
+			if str(x, "type") == str(c, "type") && str(x, "status") == str(c, "status") {
+				c = x.(M)
+			}
+		}
+		out = append(out, c)
+	}
+	set(o, out, "status", "conditions")
+}
+func established(c M) {
+	st.update(res("customresourcedefinitions"), "", name(c), func(o M) (M, error) {
+		setConditions(o, condition("NamesAccepted", true, "NoConflicts"), condition("Established", true, "InitialNamesAccepted"))
+		set(o, get(o, "spec", "names"), "status", "acceptedNames")
+		return o, nil
+	})
+}
+func updateStatus(rs string, o M, s M) {
+	st.update(res(rs), ns(o), name(o), func(o M) (M, error) {
+		for k, v := range s {
+			set(o, v, "status", k)
+		}
+		return o, nil
+	})
+}
+func record(o M, kind, typ, reason, msg string) {
+	n := ns(o)
+	if n == "" {
+		n = "default"
+	}
+	st.create(res("events"), M{"apiVersion": "v1", "kind": "Event", "metadata": M{"name": name(o) + "." + rnd(12), "namespace": n}, "type": typ, "reason": reason, "message": msg,
+		"involvedObject": M{"kind": kind, "namespace": ns(o), "name": name(o), "uid": uid(o), "apiVersion": or(str(o, "apiVersion"), "v1")}, "firstTimestamp": stamp(), "lastTimestamp": stamp(), "count": 1, "source": M{"component": "mini"}})
+}
+
+func owner(o M) (string, string) {
+	for _, r := range arr(o, "metadata", "ownerReferences") {
+		if boolean(r, "controller") {
+			return str(r, "uid"), str(r, "kind")
+		}
+	}
+	return "", ""
+}
+func eachDependent(u string, f func(*Res, M)) {
+	st.RLock()
+	rs := resources
+	st.RUnlock()
+	for _, r := range rs {
+		for _, o := range st.list(r, "") {
+			for _, x := range arr(o, "metadata", "ownerReferences") {
+				if str(x, "uid") == u {
+					f(r, o)
+				}
+			}
+		}
+	}
+}
+
+// collect deletes what lost its owner, or its namespace.
+func collect() {
+	st.RLock()
+	alive := map[string]bool{}
+	rs := resources
+	nss := map[string]bool{}
+	seen := map[string]bool{}
+	type item struct {
+		r *Res
+		o M
+	}
+	var all []item
+	for _, r := range rs {
+		if seen[r.key()] {
+			continue
+		}
+		seen[r.key()] = true
+		for _, o := range st.objs[r.key()] {
+			alive[uid(o)] = true
+			all = append(all, item{r, o})
+			if r.is("namespaces") {
+				nss[name(o)] = true
+			}
+		}
+	}
+	st.RUnlock()
+	for _, x := range all {
+		if str(x.o, "metadata", "deletionTimestamp") != "" {
+			continue
+		}
+		gone := x.r.Namespaced && !nss[ns(x.o)]
+		if refs := arr(x.o, "metadata", "ownerReferences"); len(refs) > 0 && !gone {
+			gone = true
+			for _, r := range refs {
+				gone = gone && !alive[str(r, "uid")]
+			}
+		}
+		if gone {
+			remove(x.r, ns(x.o), name(x.o), 30, true)
+		}
+	}
+	evs := st.list(res("events"), "")
+	if len(evs) > 300 {
+		sort.Slice(evs, func(i, j int) bool { return str(evs[i], "lastTimestamp") < str(evs[j], "lastTimestamp") })
+		for _, e := range evs[:len(evs)-200] {
+			st.delete(res("events"), ns(e), name(e), 0)
+		}
+	}
+}
+
+func podsOf(o M) (all []M) {
+	for _, p := range st.list(res("pods"), ns(o)) {
+		if u, _ := owner(p); u == uid(o) {
+			all = append(all, p)
+		}
+	}
+	return
+}
+func newPod(o M, kind, api, nm string, labels M) (M, error) {
+	t := cp(obj(o, "spec", "template"))
+	p := M{"apiVersion": "v1", "kind": "Pod", "metadata": M{}, "spec": t["spec"]}
+	if m := obj(t, "metadata"); m != nil {
+		p["metadata"] = m
+	}
+	set(p, nm, "metadata", "name")
+	set(p, ns(o), "metadata", "namespace")
+	for k, v := range labels {
+		set(p, v, "metadata", "labels", k)
+	}
+	set(p, A{M{"apiVersion": api, "kind": kind, "name": name(o), "uid": uid(o), "controller": true, "blockOwnerDeletion": true}}, "metadata", "ownerReferences")
+	r, err := create(res("pods"), p, false)
+	if err == nil {
+		record(o, kind, "Normal", "SuccessfulCreate", "Created pod: "+nm)
+	}
+	return r, err
+}
+func ready(p M) bool {
+	for _, c := range arr(p, "status", "conditions") {
+		if str(c, "type") == "Ready" {
+			return str(c, "status") == "True"
+		}
+	}
+	return false
+}
+func finished(p M) bool { x := str(p, "status", "phase"); return x == "Succeeded" || x == "Failed" }
+func deleting(o M) bool { return str(o, "metadata", "deletionTimestamp") != "" }
+
+// identify gives a new Job its selector and labels, which clients read back at once.
+func identify(o M) {
+	u := newUID()
+	set(o, u, "metadata", "uid")
+	set(o, u, "spec", "selector", "matchLabels", "batch.kubernetes.io/controller-uid")
+	labels := map[string]string{"batch.kubernetes.io/controller-uid": u, "controller-uid": u, "batch.kubernetes.io/job-name": name(o), "job-name": name(o)}
+	for k, v := range labels {
+		set(o, v, "spec", "template", "metadata", "labels", k)
+	}
+	set(o, stamp(), "status", "startTime")
+}
+
+func syncJob(j M) {
+	if deleting(j) || boolean(j, "spec", "suspend") {
+		return
+	}
+	for _, c := range arr(j, "status", "conditions") {
+		if str(c, "status") == "True" && (str(c, "type") == "Complete" || str(c, "type") == "Failed") {
+			if ttl, ok := num(j, "spec", "ttlSecondsAfterFinished"); ok {
+				if t, _ := time.Parse(time.RFC3339, str(c, "lastTransitionTime")); time.Since(t) > time.Duration(ttl)*time.Second {
+					remove(res("jobs"), ns(j), name(j), 0, true)
+				}
+			}
+			return
+		}
+	}
+	active, okN, bad := 0, 0, 0
+	var restarts int
+	for _, p := range podsOf(j) {
+		_, _, n := podStatus(p)
+		restarts += n
+		switch {
+		case str(p, "status", "phase") == "Succeeded":
+			okN++
+		case str(p, "status", "phase") == "Failed" || deleting(p):
+			bad++
+		default:
+			active++
+		}
+	}
+	want, par, limit := numOr(j, 1, "spec", "completions"), numOr(j, 1, "spec", "parallelism"), numOr(j, 6, "spec", "backoffLimit")
+	s := M{"active": active, "succeeded": okN, "failed": bad, "ready": 0}
+	late := false
+	if d, ok := num(j, "spec", "activeDeadlineSeconds"); ok {
+		t, _ := time.Parse(time.RFC3339, str(j, "status", "startTime"))
+		late = time.Since(t) > time.Duration(d)*time.Second
+	}
+	fin := func(t, reason string) {
+		c := condition(t, true, reason)
+		s["conditions"] = A{c}
+		for _, p := range podsOf(j) {
+			if !finished(p) {
+				remove(res("pods"), ns(p), name(p), 30, true)
+			}
+		}
+		s["active"] = 0
+	}
+	switch {
+	case okN >= want:
+		s["completionTime"] = stamp()
+		fin("Complete", "CompletionsReached")
+		record(j, "Job", "Normal", "Completed", "Job completed")
+	case late:
+		fin("Failed", "DeadlineExceeded")
+	case bad > limit || restarts > limit:
+		fin("Failed", "BackoffLimitExceeded")
+		record(j, "Job", "Warning", "BackoffLimitExceeded", "Job has reached the specified backoff limit")
+	default:
+		if t := lastEnd(j); bad > 0 && time.Since(t) < min(10*time.Second<<min(bad-1, 6), 6*time.Minute) {
+			break // the next try waits longer each time
+		}
+		for i := active; i < par && i < want-okN; i++ {
+			if _, err := newPod(j, "Job", "batch/v1", name(j)+"-"+rnd(5), nil); err == nil {
+				active++
+			}
+		}
+		s["active"] = active
+	}
+	updateStatus("jobs", j, s)
+}
+
+func lastEnd(j M) (t time.Time) {
+	for _, p := range podsOf(j) {
+		for _, c := range arr(p, "status", "containerStatuses") {
+			if e, _ := time.Parse(time.RFC3339, str(c, "state", "terminated", "finishedAt")); e.After(t) {
+				t = e
+			}
+		}
+	}
+	return
+}
+
+func hash(v any) string {
+	b, _ := json.Marshal(v)
+	h := uint32(2166136261)
+	for _, c := range b {
+		h = (h ^ uint32(c)) * 16777619
+	}
+	return fmt.Sprintf("%x", h)
+}
+
+// A set of pods: a ReplicaSet, a StatefulSet or (with one node) a DaemonSet.
+func syncSet(kind, plural string, o M) {
+	if deleting(o) {
+		return
+	}
+	want := numOr(o, 1, "spec", "replicas")
+	rev := hash(get(o, "spec", "template"))
+	var live []M
+	names := map[string]bool{}
+	for _, p := range podsOf(o) {
+		names[name(p)] = true
+		if finished(p) || deleting(p) {
+			continue
+		}
+		if plural != "replicasets" && str(p, "metadata", "labels", "controller-revision-hash") != rev {
+			remove(res("pods"), ns(p), name(p), 30, true)
+			continue
+		}
+		live = append(live, p)
+	}
+	n := 0
+	for _, p := range live {
+		if ready(p) {
+			n++
+		}
+	}
+	for i := len(live); i < want; i++ {
+		nm, labels := name(o)+"-"+rnd(5), M{}
+		if plural != "replicasets" {
+			labels["controller-revision-hash"] = rev
+		}
+		if plural == "statefulsets" { // in order, one after the other
+			if n < len(live) {
+				break
+			}
+			for k := 0; ; k++ {
+				if nm = fmt.Sprintf("%s-%d", name(o), k); !names[nm] {
+					break
+				}
+			}
+			if k := strings.TrimPrefix(nm, name(o)+"-"); k != "0" && k >= fmt.Sprint(want) && len(k) >= len(fmt.Sprint(want)) {
+				break
+			}
+			for _, t := range arr(o, "spec", "volumeClaimTemplates") {
+				c := cp(t.(M))
+				set(c, str(t, "metadata", "name")+"-"+nm, "metadata", "name")
+				set(c, ns(o), "metadata", "namespace")
+				create(res("persistentvolumeclaims"), c, false)
+			}
+		}
+		if _, err := newPod(o, kind, "apps/v1", nm, labels); err != nil {
+			break
+		}
+		if plural == "statefulsets" {
+			break
+		}
+	}
+	sort.Slice(live, func(i, j int) bool { return ready(live[i]) && !ready(live[j]) })
+	for i := want; i < len(live); i++ {
+		remove(res("pods"), ns(o), name(live[i]), 30, true)
+	}
+	s := M{"replicas": len(live), "readyReplicas": n, "availableReplicas": n, "updatedReplicas": len(live), "currentReplicas": len(live), "observedGeneration": get(o, "metadata", "generation"), "currentRevision": rev, "updateRevision": rev}
+	if plural == "daemonsets" {
+		s = M{"desiredNumberScheduled": 1, "currentNumberScheduled": len(live), "numberReady": n, "numberAvailable": n, "updatedNumberScheduled": len(live), "numberMisscheduled": 0, "observedGeneration": get(o, "metadata", "generation")}
+	}
+	updateStatus(plural, o, s)
+}
+
+func syncDeployment(d M) {
+	if deleting(d) {
+		return
+	}
+	h := hash(get(d, "spec", "template"))
+	want := numOr(d, 1, "spec", "replicas")
+	nm := name(d) + "-" + h
+	rs := res("replicasets")
+	cur := st.get(rs, ns(d), nm)
+	if cur == nil {
+		t := cp(obj(d, "spec", "template"))
+		set(t, h, "metadata", "labels", "pod-template-hash")
+		sel := cp(obj(d, "spec", "selector"))
+		set(sel, h, "matchLabels", "pod-template-hash")
+		c, err := create(rs, M{"metadata": M{"name": nm, "namespace": ns(d), "labels": get(t, "metadata", "labels"), "ownerReferences": A{M{"apiVersion": "apps/v1", "kind": "Deployment", "name": name(d), "uid": uid(d), "controller": true, "blockOwnerDeletion": true}}},
+			"spec": M{"replicas": want, "selector": sel, "template": t}}, false)
+		if err != nil {
+			return
+		}
+		cur = c
+		record(d, "Deployment", "Normal", "ScalingReplicaSet", fmt.Sprintf("Scaled up replica set %s to %d", nm, want))
+	}
+	if numOr(cur, 0, "spec", "replicas") != want {
+		cur, _ = st.update(rs, ns(d), nm, func(o M) (M, error) { set(o, want, "spec", "replicas"); return o, nil })
+	}
+	last := 0
+	const revision = "deployment.kubernetes.io/revision"
+	for _, o := range st.list(rs, ns(d)) {
+		if u, _ := owner(o); u == uid(d) && name(o) != nm {
+			n, _ := strconv.Atoi(str(o, "metadata", "annotations", revision))
+			last = max(last, n)
+		}
+	}
+	if n, _ := strconv.Atoi(str(cur, "metadata", "annotations", revision)); n <= last {
+		mark := func(o M) (M, error) {
+			set(o, strconv.Itoa(last+1), "metadata", "annotations", revision)
+			return o, nil
+		}
+		cur, _ = st.update(rs, ns(d), nm, mark)
+		st.update(res("deployments"), ns(d), name(d), mark)
+	}
+	avail := numOr(cur, 0, "status", "availableReplicas")
+	total := numOr(cur, 0, "status", "replicas")
+	recreate := str(d, "spec", "strategy", "type") == "Recreate"
+	for _, o := range st.list(rs, ns(d)) {
+		if u, _ := owner(o); u != uid(d) || name(o) == nm {
+			continue
+		}
+		total += numOr(o, 0, "status", "replicas")
+		if (avail >= want || recreate) && numOr(o, 0, "spec", "replicas") > 0 {
+			st.update(rs, ns(d), name(o), func(o M) (M, error) { set(o, 0, "spec", "replicas"); return o, nil })
+		}
+	}
+	st.update(res("deployments"), ns(d), name(d), func(o M) (M, error) {
+		vals := M{"replicas": total, "readyReplicas": avail, "availableReplicas": avail, "updatedReplicas": numOr(cur, 0, "status", "replicas"), "unavailableReplicas": max(0, want-avail), "observedGeneration": get(o, "metadata", "generation")}
+		for k, v := range vals {
+			set(o, v, "status", k)
+		}
+		pr := condition("Progressing", true, "NewReplicaSetAvailable")
+		setConditions(o, condition("Available", avail >= want, "MinimumReplicasAvailable"), pr)
+		return o, nil
+	})
+}
+
+func syncCronJob(c M) {
+	if deleting(c) || boolean(c, "spec", "suspend") {
+		return
+	}
+	now := time.Now().UTC().Truncate(time.Minute)
+	if last := str(c, "status", "lastScheduleTime"); last == now.Format(time.RFC3339) || !cronMatch(str(c, "spec", "schedule"), now) {
+		return
+	}
+	if str(c, "metadata", "creationTimestamp") > now.Format(time.RFC3339) {
+		return
+	}
+	t := cp(obj(c, "spec", "jobTemplate"))
+	def(t, M{}, "metadata")
+	set(t, fmt.Sprintf("%s-%d", name(c), now.Unix()/60), "metadata", "name")
+	set(t, ns(c), "metadata", "namespace")
+	set(t, A{M{"apiVersion": "batch/v1", "kind": "CronJob", "name": name(c), "uid": uid(c), "controller": true}}, "metadata", "ownerReferences")
+	create(res("jobs"), t, false)
+	updateStatus("cronjobs", c, M{"lastScheduleTime": now.Format(time.RFC3339)})
+}
+func cronMatch(s string, t time.Time) bool {
+	f := strings.Fields(s)
+	if len(f) != 5 {
+		return false
+	}
+	for i, v := range []int{t.Minute(), t.Hour(), t.Day(), int(t.Month()), int(t.Weekday())} {
+		yes := false
+		for _, p := range strings.Split(f[i], ",") {
+			step := 1
+			if a, b, ok := strings.Cut(p, "/"); ok {
+				p = a
+				fmt.Sscan(b, &step)
+			}
+			lo, hi := 0, 99
+			if p != "*" {
+				a, b, r := strings.Cut(p, "-")
+				fmt.Sscan(a, &lo)
+				hi = lo
+				if r {
+					fmt.Sscan(b, &hi)
+				}
+			}
+			yes = yes || v >= lo && v <= hi && (v-lo)%max(step, 1) == 0
+		}
+		if !yes {
+			return false
+		}
+	}
+	return true
+}
+
+func syncService(s M) {
+	n := ns(s)
+	sel := obj(s, "spec", "selector")
+	if len(sel) == 0 {
+		return
+	}
+	var yes, no A
+	var eps A
+	for _, p := range st.list(res("pods"), n) {
+		if str(p, "status", "podIP") == "" || finished(p) || deleting(p) || !matchLabels(selectorString(sel), obj(p, "metadata", "labels")) {
+			continue
+		}
+		a := M{"ip": str(p, "status", "podIP"), "nodeName": nodeName, "targetRef": M{"kind": "Pod", "namespace": n, "name": name(p), "uid": uid(p)}}
+		if ready(p) {
+			yes = append(yes, a)
+		} else {
+			no = append(no, a)
+		}
+		eps = append(eps, M{"addresses": A{a["ip"]}, "conditions": M{"ready": ready(p), "serving": ready(p), "terminating": false}, "nodeName": nodeName, "targetRef": a["targetRef"]})
+	}
+	var ports A
+	for _, p := range arr(s, "spec", "ports") {
+		t := numOr(p, 0, "targetPort")
+		if nm := str(p, "targetPort"); nm != "" { // a named port of the pods
+			for _, x := range st.list(res("pods"), n) {
+				if matchLabels(selectorString(sel), obj(x, "metadata", "labels")) {
+					for _, c := range arr(x, "spec", "containers") {
+						for _, q := range arr(c, "ports") {
+							if str(q, "name") == nm {
+								t = numOr(q, 0, "containerPort")
+							}
+						}
+					}
+				}
+			}
+		}
+		ports = append(ports, M{"name": str(p, "name"), "port": t, "protocol": or(str(p, "protocol"), "TCP")})
+	}
+	sub := M{"ports": ports}
+	if yes != nil {
+		sub["addresses"] = yes
+	}
+	if no != nil {
+		sub["notReadyAddresses"] = no
+	}
+	var subs A
+	if len(yes)+len(no) > 0 {
+		subs = A{sub}
+	}
+	if eps == nil {
+		eps = A{}
+	}
+	ref := A{M{"apiVersion": "v1", "kind": "Service", "name": name(s), "uid": uid(s), "controller": true}}
+	put := func(r *Res, nm string, f func(M)) {
+		if st.get(r, n, nm) == nil {
+			o := M{"apiVersion": r.apiVersion(), "kind": r.Kind, "metadata": M{"name": nm, "namespace": n, "ownerReferences": ref, "labels": M{"kubernetes.io/service-name": name(s)}}}
+			f(o)
+			st.create(r, o)
+			return
+		}
+		st.update(r, n, nm, func(o M) (M, error) { f(o); return o, nil })
+	}
+	put(res("endpoints"), name(s), func(o M) { o["subsets"] = subs })
+	put(res("endpointslices"), name(s)+"-mini", func(o M) { o["addressType"], o["endpoints"], o["ports"] = "IPv4", eps, ports })
+}
+
+func syncClaim(c M) {
+	if str(c, "status", "phase") == "Bound" || deleting(c) {
+		return
+	}
+	v := "pvc-" + uid(c)
+	size := get(c, "spec", "resources", "requests", "storage")
+	create(res("persistentvolumes"), M{"metadata": M{"name": v}, "spec": M{"capacity": M{"storage": size}, "accessModes": get(c, "spec", "accessModes"), "persistentVolumeReclaimPolicy": "Delete", "storageClassName": get(c, "spec", "storageClassName"),
+		"hostPath": M{"path": dataDir + "/volumes/" + v}, "claimRef": M{"kind": "PersistentVolumeClaim", "namespace": ns(c), "name": name(c), "uid": uid(c)}}}, false)
+	st.update(res("persistentvolumes"), "", v, func(o M) (M, error) { set(o, "Bound", "status", "phase"); return o, nil })
+	st.update(res("persistentvolumeclaims"), ns(c), name(c), func(o M) (M, error) {
+		set(o, v, "spec", "volumeName")
+		o["status"] = M{"phase": "Bound", "accessModes": get(c, "spec", "accessModes"), "capacity": M{"storage": size}}
+		return o, nil
+	})
+}
+
+// sync is the one loop of all controllers. Everything is in memory, so to look at all of it is cheap.
+func syncAll() {
+	for _, n := range st.list(res("namespaces"), "") {
+		if st.get(res("serviceaccounts"), name(n), "default") == nil && !deleting(n) {
+			create(res("serviceaccounts"), M{"metadata": M{"name": "default", "namespace": name(n)}}, false)
+			create(res("configmaps"), M{"metadata": M{"name": "kube-root-ca.crt", "namespace": name(n)}, "data": M{"ca.crt": string(caPEM)}}, false)
+		}
+	}
+	each := func(r string, f func(M)) {
+		for _, o := range st.list(res(r), "") {
+			f(o)
+		}
+	}
+	each("persistentvolumeclaims", syncClaim)
+	each("cronjobs", syncCronJob)
+	each("jobs", syncJob)
+	each("deployments", syncDeployment)
+	each("replicasets", func(o M) { syncSet("ReplicaSet", "replicasets", o) })
+	each("statefulsets", func(o M) { syncSet("StatefulSet", "statefulsets", o) })
+	each("daemonsets", func(o M) { syncSet("DaemonSet", "daemonsets", o) })
+	each("services", syncService)
+	each("persistentvolumes", func(v M) {
+		if u := str(v, "spec", "claimRef", "uid"); u != "" && strings.HasPrefix(name(v), "pvc-") {
+			if c := st.get(res("persistentvolumeclaims"), str(v, "spec", "claimRef", "namespace"), str(v, "spec", "claimRef", "name")); c == nil || uid(c) != u {
+				st.delete(res("persistentvolumes"), "", name(v), 0)
+				dropVolume(str(v, "spec", "hostPath", "path"))
+			}
+		}
+	})
+	collect()
+	syncPods()
+	syncNetwork()
+}
+func controllers() {
+	tick := time.NewTicker(5 * time.Second)
+	for {
+		func() {
+			defer func() {
+				if e := recover(); e != nil {
+					fmt.Fprintln(os.Stderr, "sync:", e)
+				}
+			}()
+			syncAll()
+		}()
+		select {
+		case <-st.changed:
+			time.Sleep(20 * time.Millisecond) // several changes at once are one
+		case <-tick.C:
+		}
+	}
+}
