@@ -19,8 +19,6 @@ import (
 	"runtime"
 	"strings"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 const nodeName = "controlplane"
@@ -64,6 +62,7 @@ func main() {
 	images := flag.String("images", "", "directory with image archives (docker save)")
 	config := flag.String("kubeconfig", "/etc/mini/kubeconfig", "file to write for kubectl")
 	listen := flag.String("listen", "127.0.0.1:6443", "address of the API server")
+	workers := flag.Int("workers", 0, "nodes to simulate besides the control plane's")
 	flag.StringVar(&dataDir, "data", "/var/lib/mini", "directory for images, volumes and pods")
 	flag.Parse()
 	t0 := time.Now()
@@ -93,15 +92,7 @@ func main() {
 		create(res("namespaces"), M{"metadata": M{"name": n, "labels": M{"kubernetes.io/metadata.name": n}}}, false)
 	}
 	defaultRoles()
-	var u unix.Utsname
-	unix.Uname(&u)
-	var si unix.Sysinfo_t
-	unix.Sysinfo(&si)
-	c := M{"cpu": fmt.Sprint(runtime.NumCPU()), "memory": fmt.Sprintf("%dKi", uint64(si.Totalram)*uint64(si.Unit)/1024), "pods": "250"}
-	create(res("nodes"), M{"metadata": M{"name": nodeName, "labels": M{"kubernetes.io/hostname": nodeName, "kubernetes.io/os": "linux", "kubernetes.io/arch": runtime.GOARCH, "node-role.kubernetes.io/control-plane": "true"}},
-		"spec": M{"podCIDR": "10.42.0.0/24"}, "status": M{"capacity": c, "allocatable": c, "addresses": A{M{"type": "InternalIP", "address": hostIP}, M{"type": "Hostname", "address": nodeName}},
-			"conditions": A{M{"type": "Ready", "status": "True", "reason": "KubeletReady", "message": "mini is ready", "lastHeartbeatTime": stamp(), "lastTransitionTime": stamp()}},
-			"nodeInfo":   M{"architecture": runtime.GOARCH, "operatingSystem": "linux", "kernelVersion": strings.TrimRight(string(u.Release[:]), "\x00"), "osImage": "Linux", "containerRuntimeVersion": "mini://0", "kubeletVersion": "v1.34.0+mini"}}}, false)
+	addNodes(*workers)
 	create(res("storageclasses"), M{"metadata": M{"name": "local", "annotations": M{"storageclass.kubernetes.io/is-default-class": "true"}}, "provisioner": "mini/local", "reclaimPolicy": "Delete", "volumeBindingMode": "Immediate"}, false)
 	create(res("services"), M{"metadata": M{"name": "kubernetes", "namespace": "default"}, "spec": M{"clusterIP": apiIP, "ports": A{M{"name": "https", "port": 443, "targetPort": 6443}}}}, false)
 	create(res("services"), M{"metadata": M{"name": "kube-dns", "namespace": "kube-system"}, "spec": M{"clusterIP": dnsIP, "ports": A{M{"name": "dns", "port": 53, "protocol": "UDP"}}}}, false)

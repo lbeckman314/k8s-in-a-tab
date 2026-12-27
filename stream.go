@@ -38,6 +38,12 @@ func podLogs(w http.ResponseWriter, r *http.Request, n, nm string) {
 		fail(w, notFound(res("pods"), nm))
 		return
 	}
+	if run != nil {
+		if n, _ := nodeOf(run.node); n.stopped {
+			fail(w, n.silent())
+			return
+		}
+	}
 	q := r.URL.Query()
 	c := pick(p, q.Get("container"))
 	if run == nil {
@@ -195,7 +201,10 @@ func podExec(w http.ResponseWriter, r *http.Request, n, nm string) {
 	ctr := pick(p, q.Get("container"))
 	s, err := run.execSpec(ctr, cmd)
 	if err != nil {
-		fail(w, bad("%v", err))
+		if _, ok := err.(*apiErr); !ok {
+			err = bad("%v", err)
+		}
+		fail(w, err)
 		return
 	}
 	tty := q.Get("tty") == "true"

@@ -1,13 +1,22 @@
 #!/bin/sh
 # Runs k8s-in-a-tab in a container and puts it through a job, a failing job and a
 # deployment with a service. Needs Go, Docker, curl, and kubectl for Linux:
-#   KUBECTL=/path/to/kubectl test/docker.sh
+#   KUBECTL=/path/to/kubectl test/docker.sh [pods|nodes]
+# Without a part it runs both, at the same time, each in a container of its own.
 set -eu
 cd "$(dirname "$0")/.."
 : "${KUBECTL:?set KUBECTL to a kubectl for Linux on this machine architecture}"
-IMAGE=busybox:1.36.1 NAME=k8s-in-a-tab-test-$$ T=$(mktemp -d)
-CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags='-s -w' -o "$T/k8s-in-a-tab" .
+IMAGE=busybox:1.36.1
 docker image inspect $IMAGE >/dev/null 2>&1 || docker pull -q $IMAGE
+if [ $# = 0 ]; then
+  O=$(mktemp); sh test/docker.sh nodes >"$O" 2>&1 &
+  N=$! bad=0
+  sh test/docker.sh pods || bad=1
+  wait $N || bad=1
+  cat "$O"; rm "$O"; exit $bad
+fi
+NAME=k8s-in-a-tab-test-$1-$$ T=$(mktemp -d)
+CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags='-s -w' -o "$T/k8s-in-a-tab" .
 mkdir "$T/images"; docker save $IMAGE -o "$T/images/busybox.tar"; chmod -R a+rX "$T"
 docker run -d --name "$NAME" --privileged --cgroupns private -p 127.0.0.1::6443 -v "$T/k8s-in-a-tab:/k8s-in-a-tab:ro" \
   -v "$KUBECTL:/bin/kubectl:ro" -v "$T/images:/images:ro" -v /var/lib/mini \
@@ -16,6 +25,8 @@ trap '[ $? = 0 ] || k describe pods | tail -40; docker logs "$NAME" 2>&1 | tail 
 k() { timeout 60 docker exec -i "$NAME" kubectl "$@"; }
 is() { [ "$2" = "$3" ] && echo "ok     $1" || { echo "FAILED $1: got '$2', not '$3'"; exit 1; }; }
 n=0; until k get nodes >/dev/null 2>&1; do n=$((n+1)); [ $n -lt 50 ] || { echo 'FAILED kubectl gets an answer:'; k get nodes; exit 1; }; sleep .2; done
+
+if [ "$1" = nodes ]; then . test/nodes.sh; exit; fi
 
 k create job one --image=$IMAGE -- echo hi >/dev/null
 k wait --for=condition=complete job/one --timeout=30s >/dev/null
@@ -37,6 +48,16 @@ else echo "skip   a memory limit is set, and kubectl top: need cgroups v2"; fi
 k delete -f - --timeout=30s < test/web.yaml >/dev/null
 k wait --for=delete pod -l app=web --timeout=45s >/dev/null
 is "deleting cleans up" "$(k get pods -l app=web -o name)" ""
+k apply -f - >/dev/null <<EOF
+{"apiVersion":"apps/v1","kind":"StatefulSet","metadata":{"name":"keep"},"spec":{"replicas":2,"selector":{"matchLabels":{"app":"keep"}},
+ "template":{"metadata":{"labels":{"app":"keep"}},"spec":{"terminationGracePeriodSeconds":0,"containers":[{"name":"c","image":"$IMAGE","command":["sh","-c","echo x >> /data/starts; sleep 1000"],"volumeMounts":[{"name":"data","mountPath":"/data"}]}]}},
+ "volumeClaimTemplates":[{"metadata":{"name":"data"},"spec":{"accessModes":["ReadWriteOnce"],"resources":{"requests":{"storage":"1Mi"}}}}]}}
+EOF
+n=0; until [ "$(k get sts keep -o 'jsonpath={.status.readyReplicas}')" = 2 ]; do n=$((n+1)); [ $n -lt 80 ] || break; sleep .2; done
+k delete pod keep-1 >/dev/null; n=0
+until k exec keep-1 -- true 2>/dev/null; do n=$((n+1)); [ $n -lt 80 ] || break; sleep .2; done
+is "a stateful set's pod gets its storage back" "$(k exec keep-0 -- wc -l /data/starts) $(k exec keep-1 -- wc -l /data/starts)" "1 /data/starts 2 /data/starts"
+k delete sts keep >/dev/null
 k run loop --image=$IMAGE -- false >/dev/null; n=0
 until [ "$(k get events -o 'jsonpath={.items[?(@.reason=="BackOff")].count}')" -ge 2 ] 2>/dev/null; do n=$((n+1)); [ $n -lt 80 ] || break; sleep .2; done
 is "an event that repeats is counted, not repeated" "$(k get events --no-headers --field-selector reason=BackOff | wc -l | tr -d ' ')" 1

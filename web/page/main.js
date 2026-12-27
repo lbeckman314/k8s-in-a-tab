@@ -6,7 +6,7 @@ import { FitAddon } from "./xterm/addon-fit.mjs";
 import { cluster, follow } from "./cluster.js";
 import { setUpDiagram } from "./diagram.js";
 import { setUpEvents } from "./events.js";
-import { CLEAR, colored, EXAMPLES } from "./examples.js";
+import { BASICS, CLEAR, colored, commandOf, EXAMPLES } from "./examples.js";
 import { startLoading } from "./loading.js";
 import { download, fetchSteadily, get, reloadForIsolation, report, startAfresh, startWorker } from "./machine.js";
 import { setUpMetrics } from "./metrics.js";
@@ -230,7 +230,7 @@ function setUpFontSize(fit) {
 // up, else as soon as it is
 let runNow = null;
 function run(line) {
-  if (root.dataset.view !== "diagram") showView("terminal"); // what the diagram starts is followed there
+  if (!["diagram", "events"].includes(root.dataset.view)) showView("terminal"); // what these start is followed there
   if (runNow) return runNow(line);
   pending = line;
   status();
@@ -260,18 +260,25 @@ function setUpDialogs() {
   }
   $("about-skip").checked = kept.get("about") === "skip";
   $("about-skip").onchange = () => kept.set("about", $("about-skip").checked ? "skip" : null);
+  globalThis.early?.click(); // chosen before this script was there
   $("clear").dataset.cmd = CLEAR;
   $("clear").title = CLEAR;
 }
 function openExamples() {
   if (!$("examples-list").children.length) {
-    for (const { file, text, run: command = `kubectl apply -f ${file}`, then } of EXAMPLES) {
+    for (const line of BASICS) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = button.dataset.cmd = line;
+      $("basics").append(button, " ");
+    }
+    for (const example of EXAMPLES) {
+      const { file, name, text, then } = example, command = commandOf(example);
       const li = document.createElement("li");
-      li.innerHTML = `<h3></h3><p></p><div class="example-buttons">
+      li.innerHTML = `<h3>${name} <code>${file}</code></h3><p></p><div class="example-buttons">
         <button type="button" class="primary"><svg class="icon" aria-hidden="true"><use href="icons.svg#player-play"/></svg>Run</button>
         <button type="button" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="icons.svg#file-code"/></svg>Show the file</button></div>
         <div class="code" hidden><pre tabindex="0"><code></code></pre></div><p class="example-then hint">Then try </p>`;
-      li.querySelector("h3").textContent = file;
       li.querySelector("p").textContent = text;
       const [go, look] = li.querySelectorAll("button");
       go.dataset.cmd = go.title = command;
@@ -436,6 +443,17 @@ function setUpTouch(t, box, line) {
   t.textarea.addEventListener("blur", typing);
 }
 
+function showVersions({ versions: v, commit, updated }) {
+  const link = (href, text) => Object.assign(document.createElement("a"), { href, textContent: text, target: "_blank", rel: "noopener" });
+  const kubectl = v.kubectl.replace(/^v/, ""), k9s = v.k9s.replace(/^v/, "");
+  const links = [link(`https://github.com/kubernetes/kubernetes/releases/tag/v${kubectl}`, `kubectl ${kubectl}`), link(`https://github.com/derailed/k9s/releases/tag/v${k9s}`, `K9s ${k9s}`),
+    link(`https://github.com/tmux/tmux/releases/tag/${v.tmux}`, `tmux ${v.tmux}`), link(`https://www.npmjs.com/package/unkernel/v/${v.unkernel}`, `unkernel ${v.unkernel.split("-")[0]}`)];
+  $("versions").replaceChildren(...links.flatMap((a, i) => (i ? [" · ", a] : [a])));
+  if (!commit) return;
+  const date = new Date(updated).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  $("updated").replaceChildren(`Updated on ${date}, `, link(`https://github.com/lbeckman314/k8s-in-a-tab/commit/${commit}`, commit.slice(0, 7)));
+}
+
 async function main() {
   setUpThemes();
   setUpPanel();
@@ -445,8 +463,8 @@ async function main() {
   const diagram = setUpDiagram($("diagram-view"), { run, toast, visible: () => visible("diagram"), showTerminal: () => showView("terminal") });
   const open = (uid) => { showView("diagram"); diagram.open(uid); };
   setUpMetrics($("metrics-view"), { toast, open, visible: () => visible("metrics") });
-  setUpEvents($("events-view"), { toast, open, visible: () => visible("events") });
-  $("start").onclick = () => run("kubectl apply -f web.yaml");
+  setUpEvents($("events-view"), { run, toast, open, visible: () => visible("events") });
+  for (const b of document.querySelectorAll(".commands [data-run]")) b.onclick = () => run(b.dataset.run);
   if (!calm.matches) root.classList.add("moves");
 
   const worker = startWorker();
@@ -466,7 +484,7 @@ async function main() {
       "Update it (on an iPhone or iPad, update iOS), or try Chrome, Edge or Firefox on a computer.");
   }
   const info = await get("machine.json", (res) => res.json());
-  $("versions").textContent = `kubectl ${info.versions.kubectl.replace(/^v/, "")}, K9s ${info.versions.k9s}, tmux ${info.versions.tmux}, unkernel ${info.versions.unkernel.split("-")[0]}`;
+  showVersions(info);
   if (!crossOriginIsolated) {
     failed("The page couldn't finish setting itself up. Try again, or if this is a private window, open it in a normal one: it needs a service worker, which some browsers block there.");
     return offerReload();
@@ -581,6 +599,7 @@ async function main() {
     button.onclick = () => tmux(...button.dataset.tmux.split(" ")).then(focusTerminal, (err) => toast(err.message));
   }
   $("split").onclick = async () => {
+    $("examples").close();
     showView("terminal");
     if (inTmux()) return tmux("split-window", term.cols >= 100 ? "-h" : "-v").then(focusTerminal);
     type(`tmux new-session \\; split-window ${term.cols >= 100 ? "-h" : "-v"}`);

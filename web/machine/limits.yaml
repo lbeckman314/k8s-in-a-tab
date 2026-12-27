@@ -1,0 +1,15 @@
+# A program that wants more memory than its limit. Linux ends it, again and again:
+#   kubectl apply -f limits.yaml
+#   kubectl describe pod hungry
+apiVersion: v1
+kind: Pod
+metadata:
+  name: hungry
+spec:
+  containers:
+  - name: hungry
+    image: busybox:1.38.0
+    # tail keeps the last line in memory, and this one never ends
+    command: [sh, -c, 'echo "Filling my memory"; exec tail /dev/zero']
+    resources: {limits: {memory: 16Mi}}
+  terminationGracePeriodSeconds: 0

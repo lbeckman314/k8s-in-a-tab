@@ -70,7 +70,7 @@ install -d -o user -g user /home/user/.kube /home/user/.config /home/user/.confi
 install -d -o user -g user /home/user/.config/k9s/skins
 install -o user -g user -m 644 /host/k9s.yaml /home/user/.config/k9s/config.yaml
 install -o user -g user -m 644 /host/k9s-skin.yaml /home/user/.config/k9s/skins/page.yaml
-install -o user -g user -m 644 /host/web.yaml /host/job.yaml /host/page.yaml /host/broken.yaml /host/cron.yaml /home/user/
+install -o user -g user -m 644 /host/web.yaml /host/job.yaml /host/page.yaml /host/broken.yaml /host/cron.yaml /host/nodes.yaml /host/limits.yaml /host/counter.yaml /host/access.yaml /home/user/
 install -o user -g user -m 644 /host/tmux.conf /home/user/.tmux.conf
 rm -rf /var/cache/apk/* /usr/share/man /usr/share/doc
 du -h $(which k9s kubectl k8s-in-a-tab)`);
@@ -89,7 +89,7 @@ await sh("cluster", `
 echo 16384 > /proc/sys/vm/min_free_kbytes
 # overlay file systems, which pods have, can't be on the machine's own overlay
 mkdir -p /var/lib/mini && mount -t tmpfs -o size=128m tmpfs /var/lib/mini
-(setsid k8s-in-a-tab -data /var/lib/mini -images /opt/images -kubeconfig /root/.kube/config > /var/log/k8s-in-a-tab.log 2>&1 &)
+(setsid k8s-in-a-tab -workers 2 -data /var/lib/mini -images /opt/images -kubeconfig /root/.kube/config > /var/log/k8s-in-a-tab.log 2>&1 &)
 for i in $(seq 100); do grep -q ready /var/log/k8s-in-a-tab.log && break; sleep .1; done
 install -o user -g user -m 600 /root/.kube/config /home/user/.kube/config
 # the same for curl, which the page asks with (api)

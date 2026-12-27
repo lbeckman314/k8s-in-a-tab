@@ -93,6 +93,24 @@ func sampler() {
 	}
 }
 
+// nodeUse is what the pods of a node use; the control plane's node has all the rest of the machine.
+func nodeUse(nm string) (u use) {
+	if nm == nodeName {
+		u = usage.node
+	}
+	for _, p := range st.list(res("pods"), "") {
+		on := str(p, "spec", "nodeName")
+		for _, c := range usage.pods[uid(p)] {
+			if nm == nodeName && on != nm {
+				u.cpu, u.memory = max(0, u.cpu-c.cpu), max(0, u.memory-c.memory)
+			} else if nm != nodeName && on == nm {
+				u.cpu, u.memory = u.cpu+c.cpu, u.memory+c.memory
+			}
+		}
+	}
+	return
+}
+
 func quantities(u use) M {
 	return M{"cpu": fmt.Sprintf("%dn", u.cpu), "memory": fmt.Sprintf("%dKi", u.memory/1024)}
 }
@@ -131,7 +149,11 @@ func metricsAPI(w http.ResponseWriter, r *http.Request, n string, p []string) {
 		m := M{"kind": kind, "apiVersion": version, "metadata": M{"name": name(o), "namespace": ns(o), "labels": obj(o, "metadata", "labels"), "creationTimestamp": usage.at.UTC().Format(time.RFC3339)},
 			"timestamp": usage.at.UTC().Format(time.RFC3339), "window": sampleEvery.String()}
 		if p[0] == "nodes" {
-			m["usage"] = quantities(usage.node)
+			u, n, known := nodeUse(name(o)), node{}, false
+			if n, known = nodeOf(name(o)); !known || n.stopped {
+				continue
+			}
+			m["usage"] = quantities(u)
 		} else {
 			cs, seen := A{}, usage.pods[uid(o)]
 			if len(seen) == 0 {

@@ -33,12 +33,12 @@ func setupBridge() error {
 	if err != nil {
 		return err
 	}
-	a, _ := netlink.ParseAddr(hostIP + "/24")
+	a, _ := netlink.ParseAddr(hostIP + "/16")
 	netlink.AddrReplace(l, a)
 	netlink.LinkSetUp(l)
 	os.WriteFile("/proc/sys/net/ipv4/ip_forward", []byte("1"), 0)
 	if p, err := exec.LookPath("iptables"); err == nil { // the way out, where there is one
-		exec.Command(p, "-t", "nat", "-A", "POSTROUTING", "-s", "10.42.0.0/24", "!", "-o", bridge, "-j", "MASQUERADE").Run()
+		exec.Command(p, "-t", "nat", "-A", "POSTROUTING", "-s", "10.42.0.0/16", "!", "-o", bridge, "-j", "MASQUERADE").Run()
 	}
 	addServiceIP(apiIP)
 	addServiceIP(dnsIP)
@@ -63,20 +63,21 @@ func dropServiceIP(ip string) {
 var ips = struct {
 	sync.Mutex
 	used map[int]bool
-	next int
-}{used: map[int]bool{}, next: 2}
+	next map[int]int
+}{used: map[int]bool{}, next: map[int]int{}}
 
 // podNetwork makes a network namespace that lives as a file, so no pod needs a pause container.
-func podNetwork(file string) (ip string, err error) {
+func podNetwork(file string, node int) (ip string, err error) {
 	ips.Lock()
-	for ips.used[ips.next] {
-		ips.next = ips.next%253 + 2
+	n := ips.next[node] // the last part of the address, less 2
+	for ips.used[node<<8+n+2] {
+		n = (n + 1) % 253
 	}
-	n := ips.next
+	ips.next[node] = (n + 1) % 253
+	n += node<<8 + 2
 	ips.used[n] = true
-	ips.next = ips.next%253 + 2
 	ips.Unlock()
-	ip = fmt.Sprintf("10.42.0.%d", n)
+	ip = fmt.Sprintf("10.42.%d.%d", node, n&255)
 	done := make(chan error)
 	go func() {
 		runtime.LockOSThread() // never unlocked: the thread goes with the namespace
@@ -123,7 +124,7 @@ func podNetwork(file string) (ip string, err error) {
 			if err != nil {
 				return err
 			}
-			a, _ := netlink.ParseAddr(ip + "/24")
+			a, _ := netlink.ParseAddr(ip + "/16")
 			if err := netlink.AddrAdd(e, a); err != nil {
 				return err
 			}
@@ -133,11 +134,42 @@ func podNetwork(file string) (ip string, err error) {
 	}()
 	return ip, <-done
 }
+func podNumber(ip string) int {
+	var a, b int
+	fmt.Sscanf(ip, "10.42.%d.%d", &a, &b)
+	return a<<8 + b
+}
+
+// podLink plugs a pod's cable in, or pulls it.
+func podLink(ip string, up bool) {
+	l, err := netlink.LinkByName(fmt.Sprintf("veth%d", podNumber(ip)))
+	if err != nil {
+		return
+	}
+	if up {
+		netlink.LinkSetUp(l)
+	} else {
+		netlink.LinkSetDown(l)
+	}
+}
+
+// bridgeIP gives the machine the address of one of its nodes, or takes it away.
+func bridgeIP(ip string, up bool) {
+	l, err := netlink.LinkByName(bridge)
+	if err != nil || ip == hostIP {
+		return
+	}
+	a, _ := netlink.ParseAddr(ip + "/32")
+	if up {
+		netlink.AddrReplace(l, a)
+	} else {
+		netlink.AddrDel(l, a)
+	}
+}
 func dropNetwork(file, ip string) {
 	unix.Unmount(file, unix.MNT_DETACH)
 	os.Remove(file)
-	var n int
-	fmt.Sscanf(ip, "10.42.0.%d", &n)
+	n := podNumber(ip)
 	ips.Lock()
 	delete(ips.used, n)
 	ips.Unlock()

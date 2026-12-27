@@ -105,6 +105,26 @@ async function visit(size) {
   await fits("the list");
   await page.click('[data-as="map"]');
 
+  // the nodes
+  await page.click('[data-as="nodes"]');
+  await until("the pods are on two nodes", () => [...document.querySelectorAll(".machine")].filter((m) => /worker-/.test(m.innerText) && m.querySelector('.pod [data-state="ready"]')).length === 2);
+  await exec("kubectl apply -f nodes.yaml");
+  await until("a pod that no node suits waits", () => /Waiting for a node[\s\S]*database/.test(document.querySelector(".homeless")?.innerText));
+  await until("each node has its agent", () => [...document.querySelectorAll(".machine .pod")].filter((p) => /agent/.test(p.innerText) && p.querySelector('[data-state="ready"]')).length === 3);
+  await fits("the nodes");
+  await page.click('[aria-label="Stop worker-1"]');
+  await until("a stopped node is noticed", () => [...document.querySelectorAll('.machine[data-state="failing"]')].some((m) => /worker-1/.test(m.innerText)));
+  await until("its pods are replaced on the other", () => [...document.querySelectorAll(".machine")].some((m) => /worker-2/.test(m.innerText) && [...m.querySelectorAll(".pod")].filter((p) => /web/.test(p.innerText) && p.querySelector('[data-state="ready"]')).length === 4));
+  await page.click('.machine .node:has-text("worker-1")');
+  await until("its details say what happens", () => /doesn't answer/.test(document.querySelector(".d-problem").innerText));
+  await page.click('.details [data-do="stop"]');
+  await until("it can be started from there", () => /Ready/.test(document.querySelector(".details .d-title .state").innerText));
+  await page.click('.details [data-do="close"]');
+  await page.click("[data-add]");
+  await until("a node can be added", () => /worker-3\s*Ready/.test(document.querySelector(".nodes-area").innerText));
+  await exec("kubectl delete -f nodes.yaml --wait=false; kubectl delete node worker-3");
+  await page.click('[data-as="map"]');
+
   await tab("events");
   await until("the problems are among the events", () => document.querySelector("#events-view .warning"));
   await fits("the events");
@@ -112,7 +132,7 @@ async function visit(size) {
   await until("the pods' use shows", () => /web-/.test(document.querySelector(".users").innerText) && document.querySelector(".chart .line"));
   await fits("the metrics");
   const top = await exec("kubectl top pods --no-headers | grep -c '^web-'; kubectl top nodes --no-headers | wc -l");
-  report(top === "4\n1", `kubectl top has them too${top === "4\n1" ? "" : `: ${top}`}`);
+  report(top === "4\n3", `kubectl top has them too${top === "4\n3" ? "" : `: ${top}`}`);
 
   // the two themes
   for (const theme of ["dark", "light"]) {
@@ -124,16 +144,16 @@ async function visit(size) {
   if (phone) await tab("terminal");
   await page.click("#examples-open");
   await page.click('#examples-list li:has-text("web.yaml") [aria-expanded]');
-  await until("an example's file shows", () => /kind: Deployment/.test(document.querySelector("#examples-list code").innerText));
+  await until("an example's file shows", () => /kind: Deployment/.test(document.querySelector("#examples-list .code code").innerText));
   await page.click('#examples-list [data-cmd="curl localhost:30080"]');
   await until("a command from the examples runs", shows, ["term", "Hello from web-"]);
+  await page.click("#examples-open");
   await page.click("#split");
   await until("tmux splits the terminal", () => document.documentElement.hasAttribute("data-tmux"));
   await until("into two", (n) => demo.vm.exec("tmux", ["list-panes"]).then((r) => r.stdout.trim().split("\n").length === n), 2);
   await terminal();
-  await page.click(phone ? "#examples-open" : "#start");
-  if (phone) await page.click('#examples-list [data-cmd="curl localhost:30080"]');
-  await until("a command runs in one of them", shows, ["term", phone ? "Hello from web-" : "service/web unchanged"]);
+  await page.click("#pods");
+  await until("a command runs in one of them", shows, ["term", "RESTARTS"]);
   await page.click('[data-tmux="kill-server"]');
   await until("tmux ends", () => !document.documentElement.hasAttribute("data-tmux"));
   await page.evaluate(() => demo.term.input("exit\r"));
@@ -170,6 +190,23 @@ async function crash() {
   await first.until("and then starts", ready);
   await first.page.reload();
   await first.until("an ordinary reload starts by itself", ready);
+  await first.page.click("#about .dialog-close button");
+  await first.page.click("#info");
+  await first.until("the cluster says where it is", shows, ["term", "control plane is running at"]);
+  await first.tab("events");
+  await first.page.click('#events-view [data-run*="job.yaml"]');
+  await first.until("the events have something to start", () => /Created pod: count-/.test(document.getElementById("events-view").innerText));
+  for (const [file, what] of [["counter.yaml", 'pod/counter-2 condition met'], ["access.yaml", "pod/reader condition met"]]) {
+    const pod = what.slice(4, what.indexOf(" "));
+    const said = await first.exec(`kubectl apply -f ${file} >/dev/null; for i in $(seq 50); do kubectl get pod ${pod} >/dev/null 2>&1 && break; sleep .2; done; kubectl wait --for=condition=ready pod/${pod} --timeout=30s`);
+    first.report(said.includes(what), `${file} works${said.includes(what) ? "" : `: ${said}`}`);
+  }
+  const no = await first.exec("kubectl delete pod reader --as=system:serviceaccount:default:reader 2>&1; kubectl get pods -o name --as=system:serviceaccount:default:reader | wc -l");
+  first.report(/forbidden[\s\S]*\n[1-9]/i.test(no), `an account may only do what it was given${/forbidden/i.test(no) ? "" : `: ${no}`}`);
+  await first.exec("kubectl apply -f limits.yaml");
+  await first.until("too little memory is explained", () => [...document.querySelectorAll("#events-view .warning")].some((e) => /hungry/.test(e.innerText)));
+  const why = await first.exec("kubectl get pod hungry -o 'jsonpath={.status.containerStatuses[0].lastState.terminated.reason}'");
+  first.report(why === "OOMKilled", `as what it is${why === "OOMKilled" ? "" : `: ${why}`}`);
 }
 
 const ended = await Promise.allSettled([visit("desktop"), visit("phone"), crash()]);

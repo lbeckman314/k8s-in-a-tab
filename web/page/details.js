@@ -1,6 +1,6 @@
 // What was clicked, in words: what it is, what is wrong with it, what it belongs to,
 // its logs and events, and what can be done with it.
-import { ago, all, childrenOf, cluster, cpu, esc, exec, find, icon, inNs, labelsOf, matches, mem, nameOf, nsOf, onChange, ownerOf, ref, stateOf } from "./cluster.js";
+import { ago, all, childrenOf, cluster, cpu, esc, exec, find, icon, inNs, isControl, labelsOf, matches, mem, nameOf, nsOf, onChange, ownerOf, podsOn, ref, stateOf, STOP, stopped, usageOf } from "./cluster.js";
 import { heptagon, SHORT, usedBy } from "./diagram.js";
 
 const WHAT = {
@@ -17,10 +17,11 @@ const WHAT = {
   Secret: "Like a config map, for passwords and keys. What it holds is only in the YAML, below.",
   PersistentVolumeClaim: "Asks for storage that outlives a pod.",
   PersistentVolume: "A piece of storage. Here, a folder in this tab's memory.",
-  Node: "The machine that the pods run on. Here, the Linux in this tab.",
+  Node: "A machine that pods run on. Here, all nodes are simulated: they share the one Linux in this tab, its CPU and its memory.",
   Namespace: "A part of the cluster with names of its own.",
   ServiceAccount: "Who a pod is, to the API server.",
 };
+const WAIT = 10; // evictAfter in ../../nodes.go
 const table = (rows) => `<dl>${rows.filter(([, v]) => v !== undefined && v !== "" && v !== null).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
 const section = (title, body) => (body ? `<h4>${title}</h4>${body}` : "");
 const chip = (x) => { const [state, words] = stateOf(x); return `<button type="button" class="chip" data-uid="${x.uid}" title="${esc(words)}"><i class="dot" data-state="${state}"></i><small>${esc(SHORT[x.kind] ?? x.kind)}</small>${esc(nameOf(x))}</button>`; };
@@ -32,11 +33,16 @@ const statusOf = (pod, name) => [...(pod.o.status?.initContainerStatuses ?? []),
 
 // Why it isn't running, for someone who hasn't met it before
 function problem(x) {
+  if (x.kind === "Node" && stopped(x)) {
+    return stateOf(x)[0] === "failing" ? `<p><b>It doesn't answer.</b> Its pods no longer count. After ${WAIT} seconds others take their place on another node, and they are only gone for good when it is back. (A real cluster waits 40 seconds, and then 5 minutes.)</p>`
+      : "<p><b>It has just stopped.</b> The cluster hasn't noticed yet.</p>";
+  }
   if (x.kind !== "Pod") {
     const sick = x.gone ? null : podsOf(x).find((p) => stateOf(p)[0] === "failing");
     return sick ? `<p><b>One of its pods has a problem.</b></p>${chip(sick)}` : "";
   }
-  const out = [];
+  const out = [], machine = x.o.spec.nodeName && find("Node", "", x.o.spec.nodeName);
+  if (machine && stateOf(machine)[0] === "failing") out.push(`<p><b>Its node doesn't answer,</b> so nobody knows how it is.${x.o.metadata.deletionTimestamp ? " It is to be deleted, which has to wait until the node is back." : ""}</p>${chip(machine)}`);
   for (const c of [...(x.o.spec.initContainers ?? []), ...x.o.spec.containers]) {
     const s = statusOf(x, c.name), wait = s.state?.waiting, end = s.state?.terminated ?? s.lastState?.terminated;
     if (/Image/.test(wait?.reason ?? "")) out.push(`<p><b>Its image can't be found:</b> <code>${esc(c.image)}</code>. This tab has no network, so the only image is <code>busybox:1.38.0</code>. Is the name right?</p>`);
@@ -53,6 +59,7 @@ function problem(x) {
 function podsOf(x) {
   if (x.kind === "Service") return all().filter((p) => p.kind === "Pod" && nsOf(p) === nsOf(x) && matches(x.o.spec?.selector, labelsOf(p)));
   if (["ConfigMap", "Secret", "PersistentVolumeClaim"].includes(x.kind)) return all().filter((p) => p.kind === "Pod" && nsOf(p) === nsOf(x) && usedBy(p).some(([k, n]) => k === x.kind && n === nameOf(x)));
+  if (x.kind === "Node") return podsOn(x);
   const own = childrenOf(x);
   return own.flatMap((y) => (y.kind === "Pod" ? [y] : podsOf(y)));
 }
@@ -61,17 +68,18 @@ function facts(x) {
   const { spec = {}, status = {}, metadata: m } = x.o, u = cluster.usage?.pods[x.uid];
   const common = [["Namespace", x.namespaced && nsOf(x) !== "default" ? esc(nsOf(x)) : ""], ["Age", ago(m.creationTimestamp)]];
   const more = {
-    Pod: () => [["Address", esc(status.podIP)], ["Uses", u && `${cpu(u[0])} CPU, ${mem(u[1])}`], ["Restarts", String((status.containerStatuses ?? []).reduce((n, c) => n + (c.restartCount ?? 0), 0))]],
+    Pod: () => [["Node", esc(spec.nodeName)], ["Address", esc(status.podIP)], ["Uses", u && `${cpu(u[0])} CPU, ${mem(u[1])}`], ["Restarts", String((status.containerStatuses ?? []).reduce((n, c) => n + (c.restartCount ?? 0), 0))]],
     Deployment: () => [["Update", `${esc(spec.strategy?.type ?? "RollingUpdate")}`], ["Version", esc(m.annotations?.["deployment.kubernetes.io/revision"])]],
     Service: () => [["Type", esc(spec.type ?? "ClusterIP")], ["Address", esc(spec.clusterIP)], ["Name", `<code>${esc(nameOf(x))}.${esc(nsOf(x))}.svc</code>`],
-      ["Ports", (spec.ports ?? []).map((p) => `${p.port} → ${esc(p.targetPort ?? p.port)}${p.nodePort ? `, and ${p.nodePort} on the node` : ""}`).join("<br>")], ["Picks pods with", pairs(spec.selector)]],
+      ["Ports", (spec.ports ?? []).map((p) => `${p.port} → ${esc(p.targetPort ?? p.port)}${p.nodePort ? `, and ${p.nodePort} on every node` : ""}`).join("<br>")], ["Picks pods with", pairs(spec.selector)]],
     Job: () => [["At a time", spec.parallelism ?? 1], ["Failed", status.failed]],
     CronJob: () => [["Schedule", `<code>${esc(spec.schedule)}</code>`], ["Last start", status.lastScheduleTime && `${ago(status.lastScheduleTime)} ago`]],
     PersistentVolumeClaim: () => [["Asks for", esc(spec.resources?.requests?.storage)], ["Access", esc(spec.accessModes?.join(", "))]],
     PersistentVolume: () => [["Size", esc(spec.capacity?.storage)], ["When released", esc(spec.persistentVolumeReclaimPolicy)]],
     Node: () => {
-      const n = cluster.usage?.node;
-      return [["Uses", n && `${cpu(n[0])} of ${status.capacity.cpu} CPUs, ${mem(n[1])} of ${mem(parseInt(status.capacity.memory) * 1024)}`], ["Pods", String(all().filter((p) => p.kind === "Pod" && !["Succeeded", "Failed"].includes(p.o.status?.phase)).length)],
+      const n = usageOf(x);
+      return [["Role", isControl(x) ? "Control plane: the API server and the controllers" : "Worker"], ["Uses", n && status.capacity && `${cpu(n[0])} of ${status.capacity.cpu} CPUs, ${mem(n[1])} of ${mem(parseInt(status.capacity.memory) * 1024)}`],
+        ["Address", esc(status.addresses?.[0]?.address)], ["Pods get", `<code>${esc(spec.podCIDR)}</code>`], ["Taints", (spec.taints ?? []).map((t) => `<code>${esc(t.key)}${t.value ? `=${esc(t.value)}` : ""}:${esc(t.effect)}</code>`).join("<br>")],
         ["Linux", esc(status.nodeInfo?.kernelVersion)], ["Kubernetes", esc(status.nodeInfo?.kubeletVersion)]];
     },
   }[x.kind]?.() ?? [];
@@ -95,9 +103,10 @@ function related(x) {
   if (owner) out.add(owner);
   childrenOf(x).forEach((y) => out.add(y));
   if (x.kind === "Pod") {
+    if (x.o.spec.nodeName) out.add(find("Node", "", x.o.spec.nodeName));
     for (const [kind, name] of usedBy(x)) out.add(find(kind, nsOf(x), name));
     for (const s of all()) if (s.kind === "Service" && nsOf(s) === nsOf(x) && matches(s.o.spec?.selector, labelsOf(x))) out.add(s);
-  } else if (x.kind !== "Node") podsOf(x).slice(0, 30).forEach((p) => out.add(p));
+  } else podsOf(x).slice(0, 30).forEach((p) => out.add(p));
   if (x.kind === "PersistentVolumeClaim") out.add(find("PersistentVolume", "", x.o.spec?.volumeName ?? "-"));
   if (x.kind === "PersistentVolume" && x.o.spec?.claimRef) out.add(find("PersistentVolumeClaim", x.o.spec.claimRef.namespace, x.o.spec.claimRef.name));
   out.delete(undefined);
@@ -125,6 +134,9 @@ const does = { // what each button runs
   now: (x) => ["create", "job", `${nameOf(x).slice(0, 40)}-${Date.now().toString(36).slice(-5)}`, `--from=cronjob/${nameOf(x)}`],
   suspend: (x) => ["patch", ref(x), "-p", JSON.stringify({ spec: { suspend: !x.o.spec.suspend } })],
   delete: (x) => ["delete", ref(x), "--wait=false"],
+  stop: (x) => ["annotate", ref(x), stopped(x) ? `${STOP}-` : `${STOP}=true`],
+  cordon: (x) => [x.o.spec.unschedulable ? "uncordon" : "cordon", nameOf(x)],
+  drain: (x) => ["drain", nameOf(x), "--ignore-daemonsets", "--delete-emptydir-data", "--force", "--timeout=20s"],
 };
 function actions(x) {
   if (x.gone) return "";
@@ -136,7 +148,12 @@ function actions(x) {
   if (x.kind === "CronJob") out.push(button("now", "player-play", "Run now", cmd("now")), button("suspend", x.o.spec.suspend ? "player-play" : "player-pause", x.o.spec.suspend ? "Resume" : "Suspend", cmd("suspend")));
   if (x.kind === "Service" && (x.o.spec.ports ?? []).some((p) => (p.protocol ?? "TCP") === "TCP")) out.push(button("ask", "world", "Ask for its page"));
   if (x.kind === "Pod" && x.o.status?.containerStatuses?.some((c) => c.state?.running)) out.push(button("shell", "terminal-2", "Shell"));
-  if (x.kind !== "Node") out.push(button("delete", "trash", "Delete", cmd("delete"), 'class="danger"'));
+  if (x.kind === "Node") {
+    if (nameOf(x) !== "controlplane") out.push(button("stop", stopped(x) ? "player-play" : "player-stop", stopped(x) ? "Start it again" : "Stop it", cmd("stop")));
+    out.push(button("cordon", x.o.spec.unschedulable ? "player-play" : "player-pause", x.o.spec.unschedulable ? "Allow new pods" : "No new pods", cmd("cordon")));
+    if (!stopped(x)) out.push(button("drain", "arrow-bar-right", "Move its pods away", cmd("drain")));
+  }
+  if (x.kind !== "Node" || nameOf(x) !== "controlplane") out.push(button("delete", "trash", "Delete", cmd("delete"), 'class="danger"'));
   return out.join("");
 }
 
@@ -162,7 +179,7 @@ export function setUpDetails(box, { run, toast, showTerminal, open, closed }) {
     put($(".d-actions"), actions(x));
     if (at && !box.contains(document.activeElement)) $(`[data-do="${at}"]`)?.focus();
     put($(".d-problem"), x.gone ? "" : problem(x));
-    put($(".d-main"), facts(x) + section("Belongs together", related(x)) + section(x.kind === "Pod" ? "Containers" : "", containers(x)) + section(x.kind === "ConfigMap" || x.kind === "Secret" ? "What it holds" : "", data(x)));
+    put($(".d-main"), facts(x) + section(x.kind === "Node" ? "Its pods" : "Belongs together", related(x)) + section(x.kind === "Pod" ? "Containers" : "", containers(x)) + section(x.kind === "ConfigMap" || x.kind === "Secret" ? "What it holds" : "", data(x)));
     put($(".d-events"), section("Events", events(x)));
     put($(".d-answers"), answers.length ? section("Answers", `<ul class="answers">${answers.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>`) : "");
   }

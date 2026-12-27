@@ -22,6 +22,7 @@ import (
 
 type running struct {
 	p      M
+	node   string
 	dir    string
 	ip     string
 	stop   chan struct{} // closed when the pod is deleted
@@ -45,15 +46,18 @@ func syncPods() {
 		seen[u] = true
 		pods.Lock()
 		r := pods.m[u]
-		if r == nil && !deleting(p) && !finished(p) {
-			r = &running{p: p, dir: dataDir + "/pods/" + u, stop: make(chan struct{}), pids: map[string]int{}, status: map[string]M{}}
+		on, known := nodeOf(str(p, "spec", "nodeName"))
+		if r == nil && known && !deleting(p) && !finished(p) {
+			r = &running{p: p, node: str(p, "spec", "nodeName"), dir: dataDir + "/pods/" + u, stop: make(chan struct{}), pids: map[string]int{}, status: map[string]M{}}
 			pods.m[u] = r
 			go r.run()
 			r = nil
 		}
 		pods.Unlock()
 		if deleting(p) {
-			if r != nil {
+			if r != nil && on.stopped {
+				continue // nobody there to end it
+			} else if r != nil {
 				r.end(numOr(p, 30, "metadata", "deletionGracePeriodSeconds"))
 			} else {
 				st.delete(res("pods"), ns(p), name(p), 0)
@@ -86,7 +90,8 @@ func (r *running) set(f func(s M)) {
 		s := obj(o, "status")
 		f(s)
 		var init, cs A
-		all := true
+		n, _ := nodeOf(r.node)
+		all := !n.down
 		r.mu.Lock()
 		for _, c := range arr(o, "spec", "initContainers") {
 			if x := r.status[str(c, "name")]; x != nil {
@@ -120,23 +125,25 @@ func waiting(c any, why string) M {
 func (r *running) run() {
 	defer r.clean()
 	os.MkdirAll(r.dir, 0o755)
+	n, _ := nodeOf(r.node)
 	st.update(res("pods"), ns(r.p), name(r.p), func(o M) (M, error) {
-		set(o, nodeName, "spec", "nodeName")
 		set(o, stamp(), "status", "startTime")
-		set(o, hostIP, "status", "hostIP")
+		set(o, n.ip(), "status", "hostIP")
 		set(o, qos(o), "status", "qosClass")
 		return o, nil
 	})
-	record(r.p, "Pod", "Normal", "Scheduled", "Successfully assigned "+ns(r.p)+"/"+name(r.p)+" to "+nodeName)
-	r.ip = hostIP
+	ip := n.ip()
 	if !boolean(r.p, "spec", "hostNetwork") {
-		ip, err := podNetwork(r.dir + "/net")
+		var err error
+		ip, err = podNetwork(r.dir+"/net", n.i)
 		if err != nil {
 			r.fail("NetworkFailed", err)
 			return
 		}
-		r.ip = ip
 	}
+	r.mu.Lock()
+	r.ip = ip
+	r.mu.Unlock()
 	r.set(func(s M) { s["podIP"] = r.ip; s["podIPs"] = A{M{"ip": r.ip}} })
 	r.p = st.get(res("pods"), ns(r.p), name(r.p))
 	if r.p == nil {
@@ -212,7 +219,7 @@ func qos(o M) string {
 
 // clean keeps the logs until the pod is deleted.
 func (r *running) clean() {
-	if r.ip != hostIP && r.ip != "" {
+	if r.ip != "" && !boolean(r.p, "spec", "hostNetwork") {
 		dropNetwork(r.dir+"/net", r.ip)
 	}
 	fs, _ := filepath.Glob(r.dir + "/mnt/*")
@@ -394,7 +401,7 @@ func (r *running) field(f string, file bool) string {
 	case "status.podIP", "status.podIPs":
 		return r.ip
 	case "status.hostIP", "status.hostIPs":
-		return hostIP
+		return str(r.p, "status", "hostIP")
 	}
 	if i := strings.Index(f, "['"); i > 0 {
 		return str(r.p, append(strings.Split(f[:i], "."), strings.Trim(f[i:], "[]'"))...)
@@ -657,7 +664,7 @@ func (r *running) container(c M, vols map[string]string, policy string, up, quit
 	var last M
 	wait := time.Second
 	for n := 0; ; n++ {
-		if r.ending() {
+		if !r.onNode() {
 			return 137
 		}
 		began := time.Now()
@@ -809,6 +816,9 @@ func (r *running) exec(ctx context.Context, ctr string, cmd A) error {
 	return c.Wait()
 }
 func (r *running) execSpec(ctr string, cmd A) (*spec, error) {
+	if n, _ := nodeOf(r.node); n.stopped {
+		return nil, n.silent()
+	}
 	r.mu.Lock()
 	pid := r.pids[ctr]
 	r.mu.Unlock()
@@ -897,6 +907,12 @@ func (r *running) probe(ctx context.Context, c M, ready func(bool), kill chan st
 			ok := try(p)
 			if ctx.Err() != nil {
 				return
+			}
+			if n, _ := nodeOf(r.node); n.stopped { // that says nothing about the pod
+				if !r.onNode() {
+					return
+				}
+				continue
 			}
 			if ok {
 				fails = 0

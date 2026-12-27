@@ -1,0 +1,38 @@
+# An account that may look at pods, and nothing else. Try it with --as:
+#   kubectl apply -f access.yaml
+#   kubectl get pods --as=system:serviceaccount:default:reader
+#   kubectl delete pod reader --as=system:serviceaccount:default:reader
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: reader
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: look-at-pods
+rules:
+- apiGroups: ['']
+  resources: [pods, pods/log]
+  verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: reader-looks-at-pods
+subjects:
+- {kind: ServiceAccount, name: reader}
+roleRef: {kind: Role, name: look-at-pods, apiGroup: rbac.authorization.k8s.io}
+---
+# A pod that has the account
+apiVersion: v1
+kind: Pod
+metadata:
+  name: reader
+spec:
+  serviceAccountName: reader
+  containers:
+  - name: reader
+    image: busybox:1.38.0
+    command: [sh, -c, 'echo "My token is in /var/run/secrets/kubernetes.io/serviceaccount"; exec sleep infinity']
+  terminationGracePeriodSeconds: 0

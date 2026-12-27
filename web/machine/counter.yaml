@@ -1,0 +1,29 @@
+# Three pods that each keep their name and their storage. They start one after the other,
+# and count how often they have started:
+#   kubectl apply -f counter.yaml
+#   kubectl delete pod counter-1
+#   kubectl logs counter-1
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: counter
+spec:
+  replicas: 3
+  serviceName: counter
+  selector:
+    matchLabels: {app: counter}
+  template:
+    metadata:
+      labels: {app: counter}
+    spec:
+      containers:
+      - name: counter
+        image: busybox:1.38.0
+        command: [sh, -c, 'echo x >> /data/starts; echo "I am $HOSTNAME, start number $(wc -l < /data/starts)"; exec sleep infinity']
+        volumeMounts: [{name: data, mountPath: /data}]
+      terminationGracePeriodSeconds: 0
+  volumeClaimTemplates:
+  - metadata: {name: data}
+    spec:
+      accessModes: [ReadWriteOnce]
+      resources: {requests: {storage: 1Mi}}

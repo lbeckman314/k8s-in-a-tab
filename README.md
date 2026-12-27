@@ -8,7 +8,7 @@ enough for Linux running in a web page, compiled to WebAssembly by
 [Its web page](https://lbeckman314.github.io/k8s-in-a-tab/) starts a cluster in a browser tab, a download of about 11 MB, with
 
 - a terminal with `kubectl`, and [tmux](https://github.com/tmux/tmux) to split it,
-- a live diagram of what is in the cluster. Click anything in it for its state, logs, events and YAML, to
+- a live diagram of what is in the cluster, and of which pod is on which of its simulated nodes: stop one, and watch its pods move. Click anything in it for its state, logs, events and YAML, to
   scale or delete it, or to find out why it fails,
 - [K9s](https://k9scli.io), about 60 MB more when it first opens,
 - charts of what the machine and the pods use, and the cluster's events.
@@ -58,6 +58,11 @@ node build.mjs && node site.mjs && node serve.mjs   # then open http://localhost
 - Access control: a token for the administrator, made anew at each start, and signed ones for
   service accounts and their pods; roles and bindings on every request; `kubectl auth can-i`,
   `kubectl auth whoami` and `--as`.
+- Several nodes, simulated: `-workers 2` adds two, and so does creating a Node object. They share the one Linux, but
+  have addresses, labels and taints of their own. A scheduler respects node selectors, affinities, tolerations,
+  spread constraints and requests; DaemonSets, `kubectl cordon` and `kubectl drain` do what they should.
+  `kubectl annotate node worker-1 k8s-in-a-tab/stopped=true` stops one: its pods are frozen and cut off, the cluster
+  notices after 4 seconds, and replaces them 10 seconds later (40 seconds and 5 minutes in Kubernetes).
 - `kubectl top`, from the containers' control groups (`metrics.k8s.io`).
 - Runs [TESK](https://github.com/elixir-cloud-aai/TESK), and [K9s](https://k9scli.io).
 
@@ -71,7 +76,7 @@ node build.mjs && node site.mjs && node serve.mjs   # then open http://localhost
 | Images | Read from archives (`docker save`), not from registries |
 | Admission webhooks, network policies, quotas | Not applied |
 | `kubectl attach`, and `kubectl run -i` | Refused; `kubectl logs` and `kubectl exec -it` work |
-| More than one node | No |
+| Nodes on other machines | No: all nodes share one Linux, its CPU and its memory |
 
 It has not been through Kubernetes' conformance tests.
 
@@ -87,7 +92,7 @@ other programs.
 - real Kubernetes, with all that it does,
 - images straight from Docker Hub,
 - objects and volumes that are still there after a reload,
-- several nodes, network policies, or a package to put a cluster in a page of your own.
+- nodes that are machines of their own, network policies, or a package to put a cluster in a page of your own.
 
 **Use k8s-in-a-tab if you want**
 
@@ -103,7 +108,7 @@ other programs.
 | A pod | A Linux of its own | Processes in one shared Linux |
 | Images | From registries | From archives, built into the page |
 | After a reload | The cluster is still there, its pods start again | A new cluster |
-| Nodes | Each tab, and machines with Docker | One |
+| Nodes | Each tab, and machines with Docker | Simulated, in one Linux |
 | Outside of a browser | Not described | One program for Linux |
 
 If you are learning Kubernetes, or need it to behave exactly as Kubernetes does, start with
@@ -111,7 +116,7 @@ Tabernetes. (From its documentation, in December 2026.)
 
 ## The code
 
-`api.go` and `store.go` are the API server, `auth.go` its access control, `controllers.go` the controllers, `kubelet.go`,
+`api.go` and `store.go` are the API server, `auth.go` its access control, `controllers.go` the controllers, `nodes.go` the nodes and the scheduler, `kubelet.go`,
 `container.go` and `image.go` run pods, `net.go` is the network and DNS, `metrics.go` measures what pods use, and tells the page of every change. `schema.txt` holds the
 fields of Kubernetes' protobuf messages, and `tools/schema.py` writes it. In the code, the
 program is called "mini". `web/` is the page: `build.mjs` makes its machine, `site.mjs` the site. Much of

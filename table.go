@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -107,17 +108,38 @@ func modes(o M) any {
 	return strings.Trim(strings.NewReplacer("ReadWriteOnce", "RWO", "ReadOnlyMany", "ROX", "ReadWriteMany", "RWX").Replace(s), "[]")
 }
 
+func nodeStatus(o M) any {
+	s := "NotReady"
+	if ready(o) {
+		s = "Ready"
+	}
+	if boolean(o, "spec", "unschedulable") {
+		s += ",SchedulingDisabled"
+	}
+	return s
+}
+func nodeRoles(o M) any {
+	var s []string
+	for k := range obj(o, "metadata", "labels") {
+		if r, ok := strings.CutPrefix(k, "node-role.kubernetes.io/"); ok {
+			s = append(s, r)
+		}
+	}
+	sort.Strings(s)
+	return or(strings.Join(s, ","), "<none>")
+}
+
 var columns = map[string][]col{
 	"pods": {{"Ready", false, func(o M) any { r, _, _ := podStatus(o); return r }}, {"Status", false, func(o M) any { _, s, _ := podStatus(o); return s }},
 		{"Restarts", false, func(o M) any { _, _, n := podStatus(o); return strconv.Itoa(n) }}, {"Age", false, nil}, {"IP", true, path("status", "podIP")}, {"Node", true, path("spec", "nodeName")},
 		{"Nominated Node", true, path("x")}, {"Readiness Gates", true, path("x")}},
-	"nodes": {{"Status", false, func(M) any { return "Ready" }}, {"Roles", false, func(M) any { return "control-plane" }}, {"Age", false, nil}, {"Version", false, path("status", "nodeInfo", "kubeletVersion")},
-		{"Internal-IP", true, func(M) any { return hostIP }}, {"OS-Image", true, path("status", "nodeInfo", "osImage")}, {"Kernel-Version", true, path("status", "nodeInfo", "kernelVersion")}, {"Container-Runtime", true, path("status", "nodeInfo", "containerRuntimeVersion")}},
+	"nodes": {{"Status", false, nodeStatus}, {"Roles", false, nodeRoles}, {"Age", false, nil}, {"Version", false, path("status", "nodeInfo", "kubeletVersion")},
+		{"Internal-IP", true, func(o M) any { return str(first(arr(o, "status", "addresses")), "address") }}, {"OS-Image", true, path("status", "nodeInfo", "osImage")}, {"Kernel-Version", true, path("status", "nodeInfo", "kernelVersion")}, {"Container-Runtime", true, path("status", "nodeInfo", "containerRuntimeVersion")}},
 	"namespaces":   {{"Status", false, path("status", "phase")}, {"Age", false, nil}},
 	"deployments":  {{"Ready", false, func(o M) any { return frac(o, "readyReplicas", "replicas") }}, {"Up-to-date", false, func(o M) any { return numOr(o, 0, "status", "updatedReplicas") }}, {"Available", false, func(o M) any { return numOr(o, 0, "status", "availableReplicas") }}, {"Age", false, nil}, {"Images", true, images}, {"Selector", true, func(o M) any { return selectorString(obj(o, "spec", "selector", "matchLabels")) }}},
 	"replicasets":  {{"Desired", false, path("spec", "replicas")}, {"Current", false, func(o M) any { return numOr(o, 0, "status", "replicas") }}, {"Ready", false, func(o M) any { return numOr(o, 0, "status", "readyReplicas") }}, {"Age", false, nil}},
 	"statefulsets": {{"Ready", false, func(o M) any { return frac(o, "readyReplicas", "replicas") }}, {"Age", false, nil}},
-	"daemonsets":   {{"Desired", false, func(M) any { return 1 }}, {"Ready", false, func(o M) any { return numOr(o, 0, "status", "numberReady") }}, {"Age", false, nil}},
+	"daemonsets":   {{"Desired", false, func(o M) any { return numOr(o, 0, "status", "desiredNumberScheduled") }}, {"Current", false, func(o M) any { return numOr(o, 0, "status", "currentNumberScheduled") }}, {"Ready", false, func(o M) any { return numOr(o, 0, "status", "numberReady") }}, {"Age", false, nil}},
 	"jobs": {{"Status", false, func(o M) any {
 		for _, c := range arr(o, "status", "conditions") {
 			if t := str(c, "type"); t == "Complete" || t == "Failed" {

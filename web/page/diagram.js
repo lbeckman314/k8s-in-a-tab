@@ -1,7 +1,8 @@
 // The Diagram tab: what is in the cluster and how it hangs together, and under it,
 // whatever was clicked.
-import { all, childrenOf, cluster, cpu, esc, find, icon, isSystem, labelsOf, matches, mem, nameOf, nsOf, onChange, ownerOf, stateOf } from "./cluster.js";
+import { all, allNodes, childrenOf, cluster, cpu, esc, exec, find, icon, isControl, isSystem, labelsOf, matches, mem, nameOf, nsOf, onChange, ownerOf, podsOn, stateOf, STOP, stopped, usageOf } from "./cluster.js";
 import { setUpDetails } from "./details.js";
+import { starters } from "./examples.js";
 
 export const SHORT = {
   Pod: "pod", Deployment: "deploy", ReplicaSet: "rs", StatefulSet: "sts", DaemonSet: "ds", Job: "job", CronJob: "cron", Service: "svc", Ingress: "ing",
@@ -12,7 +13,7 @@ export const SHORT = {
 const short = (kind) => SHORT[kind] ?? kind.replace(/[a-z]/g, "").toLowerCase().slice(0, 4);
 const LEVEL = { HorizontalPodAutoscaler: 0, Ingress: 0, CronJob: 0, Deployment: 0, Service: 1, ReplicaSet: 1, ReplicationController: 1, StatefulSet: 1, DaemonSet: 1, Job: 1, ConfigMap: 3, Secret: 3, PersistentVolumeClaim: 3, PersistentVolume: 4 };
 const MARK = { ready: "✓", starting: "…", failing: "!", done: "✓", ending: "×", idle: "–" };
-export const heptagon = (text, state = "") => `<span class="hept" data-state="${state}"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 4 86 21 95 60 70 92H30L5 60 14 21Z"/></svg><b${text.length > 4 ? ' class="long"' : ""}>${esc(text)}</b></span>`;
+export const heptagon = (text, state = "") => `<span class="hept" data-state="${state}"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 4 86 21 95 60 70 92H30L5 60 14 21Z"/></svg><b${text.length > 3 ? ' class="long"' : ""}>${esc(text)}</b></span>`;
 
 // What a pod uses: [kind, name]
 export function usedBy(pod) {
@@ -101,22 +102,23 @@ export function setUpDiagram(view, { run, visible, toast, showTerminal }) {
   view.innerHTML = `
     <div class="tool-row">
       <div class="segments" role="group" aria-label="Show as">
-        <button type="button" data-as="map" aria-pressed="true">Map</button><button type="button" data-as="list" aria-pressed="false">List</button>
+        <button type="button" data-as="map" aria-pressed="true">Map</button><button type="button" data-as="nodes" aria-pressed="false">Nodes</button><button type="button" data-as="list" aria-pressed="false">List</button>
       </div>
-      <button type="button" class="node-line" title="The cluster's one node"></button>
+      <span class="node-line"></span>
       <label class="check"><input type="checkbox"> System</label>
     </div>
     <div class="map-area"><div class="map-empty"></div><div class="apps"></div><div class="others"></div></div>
+    <div class="nodes-area" hidden></div>
     <div class="list-area" hidden></div>
     <section class="details" aria-label="Details" hidden></section>`;
   const $ = (s) => view.querySelector(s);
-  const apps = $(".apps"), others = $(".others"), list = $(".list-area"), empty = $(".map-empty"), system = $(".check input");
+  const apps = $(".apps"), others = $(".others"), list = $(".list-area"), machines = $(".nodes-area"), empty = $(".map-empty"), system = $(".check input");
   let as = "map", selected = null, shape = "";
   const nodes = new Map(); // uid -> element, kept so that they needn't be drawn again
   const details = setUpDetails($(".details"), { run, toast, showTerminal, open: (uid) => open(uid), closed: () => {
     const last = selected, inside = $(".details").contains(document.activeElement) || document.activeElement === document.body;
     select(null);
-    if (inside && last) view.querySelector(`.map-area:not([hidden]) [data-uid="${last}"], .list-area:not([hidden]) [data-uid="${last}"]`)?.focus({ preventScroll: true });
+    if (inside && last) view.querySelector(`.map-area:not([hidden]) [data-uid="${last}"], .nodes-area:not([hidden]) [data-uid="${last}"], .list-area:not([hidden]) [data-uid="${last}"]`)?.focus({ preventScroll: true });
   } });
 
   function select(uid) {
@@ -130,16 +132,29 @@ export function setUpDiagram(view, { run, visible, toast, showTerminal }) {
     if (!x) return toast("That is gone from the cluster.");
     select(uid);
     details.open(x);
-    requestAnimationFrame(() => view.querySelector(`.apps [data-uid="${uid}"], .others [data-uid="${uid}"]`)?.scrollIntoView({ block: "nearest" }));
+    requestAnimationFrame(() => view.querySelector(`.apps [data-uid="${uid}"], .others [data-uid="${uid}"], .nodes-area [data-uid="${uid}"]`)?.scrollIntoView({ block: "nearest" }));
   }
   view.addEventListener("click", (e) => {
     const el = e.target.closest("[data-uid]");
     if (el) {
-      if (el.dataset.uid === selected && el.closest(".map-area")) details.close();
+      if (el.dataset.uid === selected && el.closest(".map-area, .nodes-area")) details.close();
       else {
         open(el.dataset.uid);
         if (e.detail === 0) view.querySelector(".d-body").focus(); // with the keyboard: go on there
       }
+    }
+    const power = e.target.closest("[data-power]"), more = e.target.closest("[data-add]");
+    if (power) {
+      const x = cluster.objects.get(power.dataset.power), args = ["annotate", "node", nameOf(x), stopped(x) ? `${STOP}-` : `${STOP}=true`];
+      power.disabled = true;
+      exec("kubectl", args).then(() => toast(`kubectl ${args.join(" ")}`, 4), (err) => toast(err.message)).finally(() => { power.disabled = false; });
+    }
+    if (more) {
+      let n = 1;
+      while (find("Node", "", `worker-${n}`)) n++;
+      more.disabled = true;
+      exec("sh", ["-c", `echo '${JSON.stringify({ apiVersion: "v1", kind: "Node", metadata: { name: `worker-${n}` } })}' | kubectl create -f -`])
+        .then(() => toast(`worker-${n} is there. New pods can go to it.`, 4), (err) => toast(err.message)).finally(() => { more.disabled = false; });
     }
     const command = e.target.closest("[data-run]");
     if (command) run(command.dataset.run);
@@ -178,24 +193,19 @@ export function setUpDiagram(view, { run, visible, toast, showTerminal }) {
   let drawn = [];
   function draw() {
     if (!visible()) return;
-    const machine = all().find((x) => x.kind === "Node");
-    if (machine) {
-      const u = cluster.usage, line = $(".node-line"), room = parseInt(machine.o.status?.capacity?.memory) * 1024;
-      line.dataset.uid = machine.uid;
-      line.innerHTML = `${icon("server-2")}<span>${esc(nameOf(machine))}</span>${u ? ` <small>${cpu(u.node[0])} CPU, ${mem(u.node[1])} of ${mem(room)}</small>` : ""}`;
-    }
+    const u = cluster.usage, room = parseInt(allNodes()[0]?.o.status?.capacity?.memory) * 1024;
+    $(".node-line").innerHTML = u && room ? `<small>${cpu(u.node[0])} CPU, ${mem(u.node[1])} of ${mem(room)}</small>` : "";
     $(".map-area").hidden = as !== "map";
     list.hidden = as !== "list";
+    machines.hidden = as !== "nodes";
     if (as === "list") return drawList();
+    if (as === "nodes") return drawNodes();
     const g = groups(system.checked);
     drawn = g.apps;
     empty.hidden = g.apps.length + g.others.length > 0;
     if (!empty.hidden) {
       const html = cluster.synced
-        ? `<p><b>Nothing runs here yet</b>Start something, and watch it appear.</p><div>
-          <button type="button" data-run="kubectl apply -f web.yaml">${icon("player-play")}Web servers</button>
-          <button type="button" data-run="kubectl replace --force -f job.yaml">${icon("player-play")}A job</button>
-          <button type="button" data-run="kubectl apply -f broken.yaml">${icon("bug")}Something broken</button></div>`
+        ? `<p><b>Nothing runs here yet</b>Start something, and watch it appear.</p>${starters()}`
         : "<p><b>The cluster is on its way</b>What is in it shows here, and changes as it does.</p>";
       if (empty.last !== html) empty.innerHTML = empty.last = html;
     }
@@ -250,6 +260,32 @@ export function setUpDiagram(view, { run, visible, toast, showTerminal }) {
       }).join("");
       if (svg.last !== html) svg.innerHTML = svg.last = html;
     }
+  }
+
+  // Which pod is on which node
+  const app = (x) => { let y = x; for (let o; (o = ownerOf(y));) y = o; return nameOf(y); };
+  function drawNodes() {
+    const chip = (p) => {
+      const [state, words] = stateOf(p);
+      return `<button type="button" class="pod${p.uid === selected ? " selected" : ""}" data-uid="${p.uid}" title="${esc(`Pod ${nameOf(p)}: ${words}`)}" aria-label="${esc(`Pod ${nameOf(p)}: ${words}`)}">${heptagon(MARK[state] ?? "", state)}<small>${esc(app(p))}</small></button>`;
+    };
+    const order = (ps) => ps.filter((p) => system.checked || !isSystem(p)).filter((p) => stateOf(p)[0] !== "done").sort((a, b) => app(a).localeCompare(app(b)) || nameOf(a).localeCompare(nameOf(b)));
+    const homeless = order(all().filter((p) => p.kind === "Pod" && !p.o.spec.nodeName));
+    const html = `${homeless.length ? `<section class="machine homeless"><header><span><b>Waiting for a node</b><small>Click one to see why none suits it</small></span></header><div class="on">${homeless.map(chip).join("")}</div></section>` : ""}
+      ${allNodes().map((x) => {
+        const [state, words] = stateOf(x), use = usageOf(x), ps = order(podsOn(x)), off = stopped(x);
+        return `<section class="machine" data-state="${state}"><header>
+          <button type="button" class="node${x.uid === selected ? " selected" : ""}" data-uid="${x.uid}">${heptagon("node", state)}<span><b>${esc(nameOf(x))}</b><small>${esc(words)}</small></span></button>
+          ${nameOf(x) === "controlplane" ? "" : `<button type="button" class="power" data-power="${x.uid}" aria-label="${off ? "Start" : "Stop"} ${esc(nameOf(x))}">${icon(off ? "player-play" : "player-stop")}${off ? "Start" : "Stop"}</button>`}</header>
+          <div class="on">${ps.map(chip).join("") || `<p class="hint">${isControl(x) && x.o.spec.taints?.length ? "Runs the API server, and keeps ordinary pods away." : "No pods."}</p>`}</div>
+          <footer>${use ? `${cpu(use[0])} CPU, ${mem(use[1])}` : ""}</footer></section>`;
+      }).join("")}
+      <div class="nodes-end"><button type="button" data-add>${icon("plus")}Add a node</button><p class="hint">Stop a node to see its pods move. The nodes are simulated: they share the one Linux in this tab.</p></div>`;
+    if (machines.last === html) return;
+    const at = machines.contains(document.activeElement) && { ...document.activeElement.dataset }, top = machines.scrollTop;
+    machines.innerHTML = machines.last = html;
+    machines.scrollTop = top;
+    if (at) machines.querySelector(at.uid ? `[data-uid="${at.uid}"]` : at.power ? `[data-power="${at.power}"]` : "[data-add]")?.focus({ preventScroll: true });
   }
 
   const folded = new Set();

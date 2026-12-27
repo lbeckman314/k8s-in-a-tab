@@ -97,6 +97,26 @@ export function isSystem(x) {
     (["ClusterRole", "ClusterRoleBinding"].includes(x.kind) && ["admin", "edit", "view", "cluster-admin"].includes(name));
 }
 
+// Nodes: a stopped one has an annotation (../../nodes.go)
+export const STOP = "k8s-in-a-tab/stopped";
+export const stopped = (x) => x.o.metadata.annotations?.[STOP] === "true";
+export const isControl = (x) => labelsOf(x)["node-role.kubernetes.io/control-plane"] !== undefined;
+export const allNodes = () => all().filter((x) => x.kind === "Node").sort((a, b) => isControl(b) - isControl(a) || nameOf(a).localeCompare(nameOf(b), "en", { numeric: true }));
+export const podsOn = (x) => all().filter((p) => p.kind === "Pod" && p.o.spec.nodeName === nameOf(x));
+const lost = (o) => { const x = o.spec.nodeName && find("Node", "", o.spec.nodeName); return x && stateOf(x)[0] === "failing"; };
+export const unplaced = (o) => !o.spec.nodeName && o.status?.conditions?.some((c) => c.type === "PodScheduled" && c.status === "False");
+// What its pods use; the control plane's node has the rest of the machine
+export function usageOf(x) {
+  const u = cluster.usage;
+  if (!u) return null;
+  const control = nameOf(x) === "controlplane", sum = control ? [...u.node] : [0, 0];
+  for (const p of all()) {
+    const use = p.kind === "Pod" && u.pods[p.uid];
+    if (use && (p.o.spec.nodeName === nameOf(x)) !== control) for (const i of [0, 1]) sum[i] = Math.max(0, sum[i] + (control ? -use[i] : use[i]));
+  }
+  return sum;
+}
+
 // [state, words, reason]: state is one of ready, starting, failing, done, ending, idle
 export function stateOf(x) {
   const { o } = x, s = o.status ?? {}, spec = o.spec ?? {};
@@ -111,7 +131,9 @@ export function stateOf(x) {
       if (wait) return ["failing", wait];
       const died = all.find((c) => c.state?.terminated?.exitCode);
       if (died) return ["failing", died.state.terminated.reason || "Error"];
+      if (lost(o)) return ["failing", "Its node doesn't answer"];
       if (s.phase === "Running" && s.containerStatuses?.every((c) => c.ready)) return ["ready", "Running"];
+      if (unplaced(o)) return ["starting", "Waiting for a node"];
       return ["starting", s.phase === "Running" ? "Not ready yet" : "Starting"];
     }
     case "Deployment": case "ReplicaSet": case "StatefulSet": case "ReplicationController": case "DaemonSet": {
@@ -127,7 +149,10 @@ export function stateOf(x) {
     case "PersistentVolumeClaim": case "PersistentVolume":
       return [["Bound", "Available"].includes(s.phase) ? "ready" : "starting", s.phase ?? "Pending"];
     case "Namespace": return [s.phase === "Terminating" ? "ending" : "ready", s.phase ?? "Active"];
-    case "Node": return s.conditions?.some((c) => c.type === "Ready" && c.status === "True") ? ["ready", "Ready"] : ["failing", "Not ready"];
+    case "Node": {
+      if (!s.conditions?.some((c) => c.type === "Ready" && c.status === "True")) return ["failing", "Not ready"];
+      return stopped(x) ? ["starting", "Stopping"] : spec.unschedulable ? ["idle", "Takes no new pods"] : ["ready", "Ready"];
+    }
     default: return ["", ""];
   }
 }

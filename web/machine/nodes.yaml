@@ -1,0 +1,42 @@
+# What the scheduler does with several nodes:
+#   kubectl apply -f nodes.yaml
+#   kubectl get pods -o wide
+# An agent on every node, the control plane's too, since it tolerates every taint
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: agent
+spec:
+  selector:
+    matchLabels: {app: agent}
+  template:
+    metadata:
+      labels: {app: agent}
+    spec:
+      tolerations: [{operator: Exists}]
+      containers:
+      - name: agent
+        image: busybox:1.38.0
+        command: [sh, -c, 'echo "Watching $NODE"; exec sleep infinity']
+        env: [{name: NODE, valueFrom: {fieldRef: {fieldPath: spec.nodeName}}}]
+      terminationGracePeriodSeconds: 1
+---
+# A database that wants a fast disk. No node has one, so it waits, until:
+#   kubectl label node worker-2 disk=fast
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: database
+spec:
+  selector:
+    matchLabels: {app: database}
+  template:
+    metadata:
+      labels: {app: database}
+    spec:
+      nodeSelector: {disk: fast}
+      containers:
+      - name: database
+        image: busybox:1.38.0
+        command: [sh, -c, 'echo "Ready"; exec sleep infinity']
+      terminationGracePeriodSeconds: 1

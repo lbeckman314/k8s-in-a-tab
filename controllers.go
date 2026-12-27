@@ -43,7 +43,7 @@ func defaults(rs *Res, o M) {
 		for i, p := range arr(o, "spec", "ports") {
 			p := p.(M)
 			def(p, "TCP", "protocol")
-			if get(p, "targetPort") == nil {
+			if v := get(p, "targetPort"); v == nil || v == "" || numOr(p, 1, "targetPort") == 0 {
 				p["targetPort"] = p["port"]
 			}
 			if t := str(o, "spec", "type"); (t == "NodePort" || t == "LoadBalancer") && get(p, "nodePort") == nil {
@@ -232,7 +232,7 @@ func podsOf(o M) (all []M) {
 	}
 	return
 }
-func newPod(o M, kind, api, nm string, labels M) (M, error) {
+func newPod(o M, kind, api, nm string, labels M, change ...func(M)) (M, error) {
 	t := cp(obj(o, "spec", "template"))
 	p := M{"apiVersion": "v1", "kind": "Pod", "metadata": M{}, "spec": t["spec"]}
 	if m := obj(t, "metadata"); m != nil {
@@ -244,6 +244,9 @@ func newPod(o M, kind, api, nm string, labels M) (M, error) {
 		set(p, v, "metadata", "labels", k)
 	}
 	set(p, A{M{"apiVersion": api, "kind": kind, "name": name(o), "uid": uid(o), "controller": true, "blockOwnerDeletion": true}}, "metadata", "ownerReferences")
+	for _, f := range change {
+		f(p)
+	}
 	r, err := create(res("pods"), p, false)
 	if err == nil {
 		record(o, kind, "Normal", "SuccessfulCreate", "Created pod: "+nm)
@@ -362,7 +365,7 @@ func hash(v any) string {
 	return fmt.Sprintf("%x", h)
 }
 
-// A set of pods: a ReplicaSet, a StatefulSet or (with one node) a DaemonSet.
+// A set of pods: a ReplicaSet or a StatefulSet.
 func syncSet(kind, plural string, o M) {
 	if deleting(o) {
 		return
@@ -389,7 +392,7 @@ func syncSet(kind, plural string, o M) {
 		}
 	}
 	for i := len(live); i < want; i++ {
-		nm, labels := name(o)+"-"+rnd(5), M{}
+		nm, labels, vols := name(o)+"-"+rnd(5), M{}, A{}
 		if plural != "replicasets" {
 			labels["controller-revision-hash"] = rev
 		}
@@ -410,23 +413,45 @@ func syncSet(kind, plural string, o M) {
 				set(c, str(t, "metadata", "name")+"-"+nm, "metadata", "name")
 				set(c, ns(o), "metadata", "namespace")
 				create(res("persistentvolumeclaims"), c, false)
+				vols = append(vols, M{"name": get(t, "metadata", "name"), "persistentVolumeClaim": M{"claimName": name(c)}})
 			}
 		}
-		if _, err := newPod(o, kind, "apps/v1", nm, labels); err != nil {
+		if _, err := newPod(o, kind, "apps/v1", nm, labels, func(p M) {
+			for _, v := range arr(p, "spec", "volumes") {
+				mine := false
+				for _, x := range vols {
+					mine = mine || str(x, "name") == str(v, "name")
+				}
+				if !mine {
+					vols = append(vols, v)
+				}
+			}
+			if len(vols) > 0 {
+				set(p, vols, "spec", "volumes")
+			}
+		}); err != nil {
 			break
 		}
 		if plural == "statefulsets" {
 			break
 		}
 	}
-	sort.Slice(live, func(i, j int) bool { return ready(live[i]) && !ready(live[j]) })
+	if len(live) > want && plural == "replicasets" { // those that aren't ready go first, then those with most like them on their node
+		on, rank := map[string]int{}, map[string]int{}
+		for _, p := range live {
+			nm := str(p, "spec", "nodeName")
+			rank[uid(p)] = on[nm]
+			on[nm]++
+			if !ready(p) {
+				rank[uid(p)] += 1000
+			}
+		}
+		sort.SliceStable(live, func(i, j int) bool { return rank[uid(live[i])] < rank[uid(live[j])] })
+	}
 	for i := want; i < len(live); i++ {
 		remove(res("pods"), ns(o), name(live[i]), 30, true)
 	}
 	s := M{"replicas": len(live), "readyReplicas": n, "availableReplicas": n, "updatedReplicas": len(live), "currentReplicas": len(live), "observedGeneration": get(o, "metadata", "generation"), "currentRevision": rev, "updateRevision": rev}
-	if plural == "daemonsets" {
-		s = M{"desiredNumberScheduled": 1, "currentNumberScheduled": len(live), "numberReady": n, "numberAvailable": n, "updatedNumberScheduled": len(live), "numberMisscheduled": 0, "observedGeneration": get(o, "metadata", "generation")}
-	}
 	updateStatus(plural, o, s)
 }
 
@@ -556,13 +581,13 @@ func syncService(s M) {
 		if str(p, "status", "podIP") == "" || finished(p) || deleting(p) || !matchLabels(selectorString(sel), obj(p, "metadata", "labels")) {
 			continue
 		}
-		a := M{"ip": str(p, "status", "podIP"), "nodeName": nodeName, "targetRef": M{"kind": "Pod", "namespace": n, "name": name(p), "uid": uid(p)}}
+		a := M{"ip": str(p, "status", "podIP"), "nodeName": str(p, "spec", "nodeName"), "targetRef": M{"kind": "Pod", "namespace": n, "name": name(p), "uid": uid(p)}}
 		if ready(p) {
 			yes = append(yes, a)
 		} else {
 			no = append(no, a)
 		}
-		eps = append(eps, M{"addresses": A{a["ip"]}, "conditions": M{"ready": ready(p), "serving": ready(p), "terminating": false}, "nodeName": nodeName, "targetRef": a["targetRef"]})
+		eps = append(eps, M{"addresses": A{a["ip"]}, "conditions": M{"ready": ready(p), "serving": ready(p), "terminating": false}, "nodeName": a["nodeName"], "targetRef": a["targetRef"]})
 	}
 	var ports A
 	for _, p := range arr(s, "spec", "ports") {
@@ -628,6 +653,7 @@ func syncClaim(c M) {
 
 // sync is the one loop of all controllers. Everything is in memory, so to look at all of it is cheap.
 func syncAll() {
+	syncNodes()
 	for _, n := range st.list(res("namespaces"), "") {
 		if st.get(res("serviceaccounts"), name(n), "default") == nil && !deleting(n) {
 			create(res("serviceaccounts"), M{"metadata": M{"name": "default", "namespace": name(n)}}, false)
@@ -645,7 +671,7 @@ func syncAll() {
 	each("deployments", syncDeployment)
 	each("replicasets", func(o M) { syncSet("ReplicaSet", "replicasets", o) })
 	each("statefulsets", func(o M) { syncSet("StatefulSet", "statefulsets", o) })
-	each("daemonsets", func(o M) { syncSet("DaemonSet", "daemonsets", o) })
+	each("daemonsets", syncDaemonSet)
 	each("services", syncService)
 	each("persistentvolumes", func(v M) {
 		if u := str(v, "spec", "claimRef", "uid"); u != "" && strings.HasPrefix(name(v), "pvc-") {
@@ -656,6 +682,8 @@ func syncAll() {
 		}
 	})
 	collect()
+	evict()
+	schedule()
 	syncPods()
 	syncNetwork()
 }

@@ -3,6 +3,7 @@
 // decompresses as they arrive. Run build.mjs first.
 //
 //   node site.mjs [--out DIR]
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { zstdCompress, constants as zc } from "node:zlib";
@@ -29,6 +30,9 @@ const info = JSON.parse(await readFile(join(out, "machine.json"), "utf8"));
 // The names have a hash of what is in the files: a browser that has kept some
 // of them from an older machine can't mix them with this one's.
 info.versions.unkernel = JSON.parse(await readFile(join(mods, "unkernel/package.json"), "utf8")).version;
+try { // for the guide: when this version is from
+  [info.commit, info.updated] = execFileSync("git", ["log", "-1", "--format=%H %cI"], { cwd: here, encoding: "utf8" }).trim().split(" ");
+} catch {}
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex").slice(0, 10);
 info.disk = `root.${info.distroSha256.slice(0, 10)}.erofs`;
 await cp(join(out, "root.erofs"), join(site, info.disk));
@@ -55,7 +59,7 @@ console.log(`site in ${site}: the machine is a download of ${(info.compressedByt
 // The page's icons, from Tabler (MIT): one sprite, used with <svg><use href="icons.svg#sun"/></svg>
 async function writeIcons() {
   const tabler = join(mods, "@tabler/icons");
-  const names = ["apps", "bolt", "bug", "chart-line", "file-code", "info-circle", "layout-columns", "layout-rows", "layout-sidebar-right-collapse",
+  const names = ["apps", "arrow-bar-right", "brand-github", "checklist", "clock", "database", "file-text", "gauge", "lock", "bolt", "bug", "chart-line", "file-code", "info-circle", "layout-columns", "layout-rows", "layout-sidebar-right-collapse",
     "layout-sidebar-right-expand", "list-details", "message-report", "minus", "moon", "player-pause", "player-play", "player-stop", "plus", "refresh",
     "server-2", "sitemap", "steering-wheel", "sun", "terminal-2", "text-decrease", "text-increase", "trash", "world", "x"];
   const strokes = `fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`;
