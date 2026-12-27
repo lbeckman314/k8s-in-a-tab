@@ -757,6 +757,9 @@ func (r *running) container(c M, vols map[string]string, policy string, up, quit
 			os.RemoveAll(s.Work)
 		}
 		end := M{"terminated": M{"exitCode": code, "reason": why, "startedAt": from, "finishedAt": stamp(), "containerID": fmt.Sprintf("mini://%s-%s-%d", uid(r.p), nm, n)}}
+		if err != nil {
+			end["terminated"].(M)["message"] = err.Error()
+		}
 		stopped := r.ending()
 		if quit != nil {
 			select {
