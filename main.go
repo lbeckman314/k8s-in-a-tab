@@ -1,5 +1,5 @@
 // k8s-in-a-tab ("mini" in the code): enough of Kubernetes for one small machine, in one process.
-// It has no access control: everybody who reaches the port is the administrator.
+// Requests need a token, and Kubernetes' roles say what they may do (auth.go).
 package main
 
 import (
@@ -63,7 +63,7 @@ func main() {
 	}
 	images := flag.String("images", "", "directory with image archives (docker save)")
 	config := flag.String("kubeconfig", "/etc/mini/kubeconfig", "file to write for kubectl")
-	listen := flag.String("listen", "127.0.0.1:6443", "address of the API server, which asks nobody who they are")
+	listen := flag.String("listen", "127.0.0.1:6443", "address of the API server")
 	flag.StringVar(&dataDir, "data", "/var/lib/mini", "directory for images, volumes and pods")
 	flag.Parse()
 	t0 := time.Now()
@@ -79,6 +79,7 @@ func main() {
 			os.WriteFile("/sys/fs/cgroup/init/cgroup.procs", []byte(p), 0)
 		}
 	}
+	must(os.Chmod(dataDir, 0o700)) // it has the tokens and secrets of the pods
 	os.MkdirAll(cgroot, 0o755)
 	for _, d := range []string{"/sys/fs/cgroup", cgroot} {
 		for _, c := range []string{"+memory", "+cpu", "+pids"} {
@@ -91,6 +92,7 @@ func main() {
 	for _, n := range []string{"default", "kube-system", "kube-public"} {
 		create(res("namespaces"), M{"metadata": M{"name": n, "labels": M{"kubernetes.io/metadata.name": n}}}, false)
 	}
+	defaultRoles()
 	var u unix.Utsname
 	unix.Uname(&u)
 	var si unix.Sysinfo_t
@@ -112,7 +114,8 @@ func main() {
 	}
 	_, port, _ := net.SplitHostPort(*listen)
 	os.MkdirAll((*config)[:strings.LastIndex(*config, "/")+1], 0o755)
-	must(os.WriteFile(*config, []byte(fmt.Sprintf("apiVersion: v1\nkind: Config\nclusters: [{name: mini, cluster: {server: 'https://127.0.0.1:%s', certificate-authority-data: %s}}]\nusers: [{name: admin, user: {token: mini}}]\ncontexts: [{name: mini, context: {cluster: mini, user: admin}}]\ncurrent-context: mini\n", port, b64(string(caPEM)))), 0o600))
+	must(os.WriteFile(*config, []byte(fmt.Sprintf("apiVersion: v1\nkind: Config\nclusters: [{name: mini, cluster: {server: 'https://127.0.0.1:%s', certificate-authority-data: %s}}]\nusers: [{name: admin, user: {token: %s}}]\ncontexts: [{name: mini, context: {cluster: mini, user: admin}}]\ncurrent-context: mini\n", port, b64(string(caPEM)), adminToken)), 0o600))
+	must(os.Chmod(*config, 0o600)) // also if it was there
 	fmt.Printf("ready after %d ms\n", time.Since(t0).Milliseconds())
 	controllers()
 }

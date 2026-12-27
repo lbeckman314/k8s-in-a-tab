@@ -74,6 +74,18 @@ func group(r *Res) M {
 
 func handle(w http.ResponseWriter, r *http.Request) {
 	p := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	r, err := authenticate(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	// serve checks the access to resources
+	if resource := p[0] == "api" && len(p) > 2 || p[0] == "apis" && len(p) > 3; !resource {
+		if err := authorize(who(r), access{verb: strings.ToLower(r.Method), path: "/" + strings.Join(p, "/")}); err != nil {
+			fail(w, err)
+			return
+		}
+	}
 	switch p[0] {
 	case "healthz", "readyz", "livez":
 		io.WriteString(w, "ok")
@@ -106,7 +118,10 @@ func handle(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		gs = append(gs, M{"name": "authorization.k8s.io", "versions": A{M{"groupVersion": "authorization.k8s.io/v1", "version": "v1"}}, "preferredVersion": M{"groupVersion": "authorization.k8s.io/v1", "version": "v1"}})
+		for _, g := range []string{"authentication.k8s.io", "authorization.k8s.io"} {
+			v := M{"groupVersion": g + "/v1", "version": "v1"}
+			gs = append(gs, M{"name": g, "versions": A{v}, "preferredVersion": v})
+		}
 		st.RUnlock()
 		if len(p) == 1 {
 			send(w, 200, M{"kind": "APIGroupList", "apiVersion": "v1", "groups": gs})
@@ -160,10 +175,8 @@ func discovery(w http.ResponseWriter, g, v string) {
 			rs = append(rs, M{"name": x.Plural + "/" + s, "singularName": "", "namespaced": x.Namespaced, "kind": x.Kind, "verbs": sv})
 		}
 	}
-	if g == "authorization.k8s.io" {
-		for _, k := range []string{"SelfSubjectAccessReview", "SelfSubjectRulesReview"} {
-			rs = append(rs, M{"name": strings.ToLower(k) + "s", "singularName": strings.ToLower(k), "namespaced": false, "kind": k, "verbs": A{"create"}})
-		}
+	for _, k := range reviewKinds[g] {
+		rs = append(rs, M{"name": strings.ToLower(k) + "s", "singularName": strings.ToLower(k), "namespaced": strings.HasPrefix(k, "Local"), "kind": k, "verbs": A{"create"}})
 	}
 	if len(rs) == 0 {
 		fail(w, &apiErr{404, "NotFound", "the server could not find the requested resource"})
@@ -206,23 +219,16 @@ func serve(w http.ResponseWriter, r *http.Request, g, v string, p []string) {
 		discovery(w, g, v)
 		return
 	}
-	if g == "authorization.k8s.io" || g == "authentication.k8s.io" {
-		b, _ := body(r)
-		o, _ := b.(M)
-		if o == nil {
-			o = M{}
-		}
-		all := M{"verbs": A{"*"}, "apiGroups": A{"*"}, "resources": A{"*"}}
-		o["status"] = M{"allowed": true, "incomplete": false, "resourceRules": A{all}, "nonResourceRules": A{M{"verbs": A{"*"}, "nonResourceURLs": A{"*"}}}, "userInfo": M{"username": "admin", "groups": A{"system:masters"}}}
-		send(w, 201, o)
-		return
-	}
 	n := ""
 	if p[0] == "namespaces" && len(p) > 2 && p[2] != "status" && p[2] != "finalize" {
 		n, p = p[1], p[2:]
 	}
+	if reviewKinds[g] != nil {
+		reviews(w, r, g, n, p[0])
+		return
+	}
 	rs := findRes(g, v, p[0])
-	if rs == nil {
+	if rs == nil || n != "" && !rs.Namespaced || len(p) > 3 {
 		fail(w, &apiErr{404, "NotFound", "the server could not find the requested resource"})
 		return
 	}
@@ -235,6 +241,28 @@ func serve(w http.ResponseWriter, r *http.Request, g, v string, p []string) {
 	}
 	q := r.URL.Query()
 	dry := q.Get("dryRun") != ""
+	u := who(r)
+	a := access{verb: verbOf(r, nm, sub), group: g, resource: rs.Plural, ns: n, name: nm}
+	if sub != "" {
+		a.resource += "/" + sub
+	}
+	if rs.is("namespaces") {
+		a.ns = nm // rights in a namespace are also rights to it
+	}
+	if one, ok := strings.CutPrefix(q.Get("fieldSelector"), "metadata.name="); ok && nm == "" && !strings.ContainsAny(one, ",=!") {
+		a.name = one
+	}
+	if err := authorize(u, a); err != nil {
+		fail(w, err)
+		return
+	}
+	// what the switches below don't expect: a subresource is not a way to its object
+	if nm == "" && (r.Method == "PUT" || r.Method == "PATCH") || nm != "" && sub == "" && r.Method == "POST" ||
+		(sub == "status" || sub == "finalize") && (r.Method == "POST" || r.Method == "DELETE") || sub != "" && r.Method == "DELETE" ||
+		sub == "log" && r.Method != "GET" || (sub == "token" || sub == "eviction") && r.Method != "POST" {
+		fail(w, &apiErr{405, "MethodNotAllowed", "the server does not allow this method on the requested resource"})
+		return
+	}
 	ok := func(code int, o M, err error) {
 		if err != nil {
 			fail(w, err)
@@ -257,9 +285,17 @@ func serve(w http.ResponseWriter, r *http.Request, g, v string, p []string) {
 			scale(w, r, rs, n, nm)
 			return
 		case "token":
-			send(w, 201, M{"kind": "TokenRequest", "apiVersion": "authentication.k8s.io/v1", "metadata": M{}, "status": M{"token": "mini", "expirationTimestamp": time.Now().Add(1e4 * time.Hour).UTC().Format(time.RFC3339)}})
+			if !rs.is("serviceaccounts") {
+				fail(w, &apiErr{404, "NotFound", "the server could not find the requested resource"})
+				return
+			}
+			tokenRequest(w, r, n, nm)
 			return
 		case "eviction":
+			if !rs.is("pods") {
+				fail(w, &apiErr{404, "NotFound", "the server could not find the requested resource"})
+				return
+			}
 			_, err := st.delete(rs, n, nm, 30)
 			if err != nil {
 				fail(w, err)
@@ -296,8 +332,14 @@ func serve(w http.ResponseWriter, r *http.Request, g, v string, p []string) {
 			fail(w, bad("no object in the body (%v)", err))
 			return
 		}
-		if n != "" && rs.Namespaced {
+		if !rs.Namespaced {
+			delete(obj(o, "metadata"), "namespace")
+		} else if n != "" {
 			def(o, n, "metadata", "namespace")
+			if ns(o) != n {
+				fail(w, bad("the namespace of the provided object does not match the namespace sent on the request"))
+				return
+			}
 		}
 		if rs.Namespaced && n == "" && ns(o) == "" {
 			fail(w, bad("a namespace is needed"))
@@ -310,7 +352,9 @@ func serve(w http.ResponseWriter, r *http.Request, g, v string, p []string) {
 			fail(w, &apiErr{422, "Invalid", "name or generateName is required"})
 			return
 		}
-		o, err = create(rs, o, dry)
+		if err = grant(u, rs, o); err == nil {
+			o, err = create(rs, o, dry)
+		}
 		ok(201, o, err)
 	case "PUT":
 		b, err := body(r)
@@ -326,10 +370,15 @@ func serve(w http.ResponseWriter, r *http.Request, g, v string, p []string) {
 			}
 		}
 		if dry {
-			ok(200, in, nil)
+			in = cp(in)
+			set(in, nm, "metadata", "name")
+			if rs.Namespaced {
+				set(in, n, "metadata", "namespace")
+			}
+			ok(200, in, grant(u, rs, in))
 			return
 		}
-		o, err := st.update(rs, n, nm, func(o M) (M, error) { return merge(rs, o, in, sub), nil })
+		o, err := st.update(rs, n, nm, func(o M) (M, error) { return changed(u, rs, o, merge(rs, o, in, sub)) })
 		ok(200, o, err)
 	case "PATCH":
 		b, err := body(r)
@@ -340,12 +389,23 @@ func serve(w http.ResponseWriter, r *http.Request, g, v string, p []string) {
 		ct := r.Header.Get("Content-Type")
 		apply := strings.Contains(ct, "apply-patch")
 		if apply && st.get(rs, n, nm) == nil {
-			o := b.(M)
+			o, isObj := b.(M)
+			if !isObj || sub != "" {
+				fail(w, notFound(rs, nm))
+				return
+			}
 			set(o, nm, "metadata", "name")
+			delete(obj(o, "metadata"), "namespace")
 			if rs.Namespaced {
 				set(o, n, "metadata", "namespace")
 			}
-			o, err = create(rs, o, dry)
+			a.verb = "create"
+			if err = authorize(u, a); err == nil {
+				err = grant(u, rs, o)
+			}
+			if err == nil {
+				o, err = create(rs, o, dry)
+			}
 			ok(201, o, err)
 			return
 		}
@@ -365,7 +425,11 @@ func serve(w http.ResponseWriter, r *http.Request, g, v string, p []string) {
 			if err != nil {
 				return nil, err
 			}
-			return merge(rs, before, x.(M), sub), nil
+			after, isObj := x.(M)
+			if !isObj {
+				return nil, bad("the patch doesn't leave an object")
+			}
+			return changed(u, rs, before, merge(rs, before, after, sub))
 		}
 		if dry {
 			live := st.get(rs, n, nm)
@@ -373,7 +437,9 @@ func serve(w http.ResponseWriter, r *http.Request, g, v string, p []string) {
 				fail(w, notFound(rs, nm))
 				return
 			}
+			st.RLock()
 			o, err := f(cp(live))
+			st.RUnlock()
 			ok(200, o, err)
 			return
 		}
@@ -405,6 +471,36 @@ func serve(w http.ResponseWriter, r *http.Request, g, v string, p []string) {
 	}
 }
 
+// verbOf is what a request does, in the words of the roles.
+func verbOf(r *http.Request, nm, sub string) string {
+	q := r.URL.Query()
+	switch {
+	case sub == "exec" || sub == "attach":
+		return "create" // a WebSocket starts with a GET, but this isn't one that only reads
+	case r.Method == "GET" && nm != "":
+		return "get"
+	case r.Method == "GET" && (q.Get("watch") == "true" || q.Get("watch") == "1"):
+		return "watch"
+	case r.Method == "GET":
+		return "list"
+	case r.Method == "DELETE" && nm == "":
+		return "deletecollection"
+	}
+	return map[string]string{"POST": "create", "PUT": "update", "PATCH": "patch", "DELETE": "delete"}[r.Method]
+}
+
+func grant(u *user, rs *Res, o M) error {
+	st.RLock()
+	defer st.RUnlock()
+	return mayGrant(u, rs, o)
+}
+
+// changed checks a role or binding as it will be, with the store's lock held.
+func changed(u *user, rs *Res, old, o M) (M, error) {
+	c := M{"metadata": M{"name": name(old), "namespace": ns(old)}, "rules": o["rules"], "aggregationRule": o["aggregationRule"], "roleRef": o["roleRef"]}
+	return o, mayGrant(u, rs, c)
+}
+
 // merge keeps what the request may not change: the status, or all but the status.
 func merge(rs *Res, old, in M, sub string) M {
 	hasStatus := strings.Contains(rs.Subs, "status")
@@ -431,6 +527,9 @@ func create(rs *Res, o M, dry bool) (M, error) {
 	o["apiVersion"], o["kind"] = rs.apiVersion(), rs.Kind
 	if rs.Namespaced && st.get(res("namespaces"), "", ns(o)) == nil {
 		return nil, &apiErr{404, "NotFound", fmt.Sprintf("namespaces %q not found", ns(o))}
+	}
+	if nm := name(o); strings.ContainsAny(nm, "/%\x00") || nm == "." || nm == ".." {
+		return nil, &apiErr{422, "Invalid", fmt.Sprintf("metadata.name: Invalid value: %q", nm)}
 	}
 	delete(obj(o, "metadata"), "resourceVersion")
 	delete(obj(o, "metadata"), "managedFields")

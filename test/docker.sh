@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs k8s-in-a-tab in a container and puts it through a job, a failing job and a
-# deployment with a service. Needs Go and Docker, and kubectl for Linux:
+# deployment with a service. Needs Go, Docker, curl, and kubectl for Linux:
 #   KUBECTL=/path/to/kubectl test/docker.sh
 set -eu
 cd "$(dirname "$0")/.."
@@ -9,9 +9,9 @@ IMAGE=busybox:1.36.1 NAME=k8s-in-a-tab-test-$$ T=$(mktemp -d)
 CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags='-s -w' -o "$T/k8s-in-a-tab" .
 docker image inspect $IMAGE >/dev/null 2>&1 || docker pull -q $IMAGE
 mkdir "$T/images"; docker save $IMAGE -o "$T/images/busybox.tar"; chmod -R a+rX "$T"
-docker run -d --name "$NAME" --privileged --cgroupns private -v "$T/k8s-in-a-tab:/k8s-in-a-tab:ro" \
+docker run -d --name "$NAME" --privileged --cgroupns private -p 127.0.0.1::6443 -v "$T/k8s-in-a-tab:/k8s-in-a-tab:ro" \
   -v "$KUBECTL:/bin/kubectl:ro" -v "$T/images:/images:ro" -v /var/lib/mini \
-  -e KUBECONFIG=/etc/mini/kubeconfig --entrypoint /k8s-in-a-tab $IMAGE -images /images >/dev/null
+  -e KUBECONFIG=/etc/mini/kubeconfig --entrypoint /k8s-in-a-tab $IMAGE -images /images -listen 0.0.0.0:6443 >/dev/null
 trap '[ $? = 0 ] || k describe pods | tail -40; docker logs "$NAME" 2>&1 | tail -5; docker stop -t 1 "$NAME" >/dev/null; echo "stopped $NAME (files in $T)"' EXIT
 k() { timeout 60 docker exec -i "$NAME" kubectl "$@"; }
 is() { [ "$2" = "$3" ] && echo "ok     $1" || { echo "FAILED $1: got '$2', not '$3'"; exit 1; }; }
@@ -35,3 +35,4 @@ else echo "skip   a memory limit is set: needs cgroups v2"; fi
 k delete -f - --timeout=30s < test/web.yaml >/dev/null
 k wait --for=delete pod -l app=web --timeout=45s >/dev/null
 is "deleting cleans up" "$(k get pods -l app=web -o name)" ""
+. test/access.sh

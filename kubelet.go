@@ -344,7 +344,11 @@ func (r *running) volumes() (map[string]string, error) {
 					down(x, mode)
 				}
 				if x := get(s, "serviceAccountToken"); x != nil {
-					putFile(d+"/"+str(x, "path"), []byte("mini"), mode)
+					var aud A
+					if s := str(x, "audience"); s != "" {
+						aud = A{s}
+					}
+					putFile(d+"/"+str(x, "path"), []byte(podToken(r.p, aud)), mode)
 				}
 			}
 		default: // emptyDir, also with medium Memory
@@ -368,7 +372,7 @@ func (r *running) volumes() (map[string]string, error) {
 		out[nm] = d
 	}
 	d := r.dir + "/vol/.token"
-	putFile(d+"/token", []byte("mini"), 0o644)
+	putFile(d+"/token", []byte(podToken(r.p, nil)), 0o644)
 	putFile(d+"/namespace", []byte(n), 0o644)
 	putFile(d+"/ca.crt", caPEM, 0o644)
 	out[".token"] = d
