@@ -83,6 +83,7 @@ function groups(system) {
     }
   }
   const list = [...out.values()].sort((a, b) => a.since - b.since || a.id.localeCompare(b.id));
+  for (const g of list) for (const l of g.levels) l.sort((a, b) => (b.kind === "Service") - (a.kind === "Service") || nameOf(a).localeCompare(nameOf(b)));
   for (const g of list) g.edges = [...edges.values()].filter((e) => top(e.from.replace(/^pods-/, "")) === g.id ||
     [...g.boxes.keys()].includes(e.from));
   return { apps: list.filter((g) => g.size > 1 || g.boxes.size), others: list.filter((g) => g.size === 1 && !g.boxes.size).map((g) => g.levels.flat()[0]) };
@@ -201,7 +202,7 @@ export function setUpDiagram(view, { run, visible, toast, showTerminal }) {
           box.dataset.box = id;
           return box;
         }) : l.map((x) => { const el = node(x); el.dataset.box = x.uid; return el; }))).filter((r) => r.length);
-        const app = div("app", ...rows.map((r) => div("row", ...r)));
+        const app = div("app", ...rows.map((r) => div(r.length === 2 ? "row pair" : "row", ...r))); // two stay side by side, for their lines
         app.dataset.app = a.id;
         if (a.ns && a.ns !== "default") app.prepend(div("ns", a.ns));
         app.prepend(document.createElementNS("http://www.w3.org/2000/svg", "svg"));

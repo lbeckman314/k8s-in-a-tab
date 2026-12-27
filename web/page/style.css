@@ -412,6 +412,7 @@ dialog details { margin-top: 1rem; } dialog h2 + p { margin: 0; font-size: .95re
 @keyframes flow { to { stroke-dashoffset: -18; } }
 .row { position: relative; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .6rem 1rem; }
 .app .row + .row { margin-top: 1.9rem; }
+.app .pair { flex-wrap: nowrap; } .pair > .node { min-width: 0; } .pair > .node :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pair > .node .hept b { overflow: visible; } .pair > .node small { display: block; }
 .ns { margin: -.6rem 0 .3rem; text-align: right; font-size: .72rem; color: var(--muted); } .ns::before { content: "namespace "; }
 .others-title { margin: .25rem 0 .4rem; font-size: .8rem; color: var(--muted); } .others .row { justify-content: flex-start; }
 button.node { gap: .5rem; padding: .35rem .7rem .35rem .45rem; border-radius: 8px; background: var(--bg); text-align: left; line-height: 1.25; max-width: 100%; }
@@ -467,7 +468,7 @@ table { width: 100%; border-collapse: collapse; } th, td { text-align: left; pad
 
 /* Metrics */
 #metrics-view { overflow: auto; overscroll-behavior: contain; padding: .75rem .85rem 1.25rem; } #metrics-view > * { flex: none; }
-.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; } .tile { padding: .45rem .65rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); } .tile small { display: block; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); gap: .5rem; } .tile { padding: .45rem .65rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); } .tile small { display: block; }
 .tile b { font-size: 1.15rem; font-weight: 600; white-space: nowrap; } .tile.bad { border-color: var(--failing); }
 .chart { margin: 1rem 0 0; } figcaption { font-weight: 600; font-size: .85rem; margin-bottom: .3rem; }
 .plot { position: relative; padding-bottom: 1.2rem; touch-action: pan-y; } .plot svg { display: block; width: 100%; }
@@ -494,5 +495,6 @@ table { width: 100%; border-collapse: collapse; } th, td { text-align: left; pad
   :root[data-tmux] #split { display: none; }
   :root:is([data-view="metrics"], [data-view="events"]) .term-box { background: none; }
   .hint .icon { flex: none; }
+  @media (max-width: 345px) { #font-smaller, #font-larger { display: none; } }
 }
 @media (prefers-reduced-motion: reduce) { .moves * { animation: none !important; } }
