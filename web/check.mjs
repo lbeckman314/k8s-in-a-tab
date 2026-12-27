@@ -18,6 +18,16 @@ const url = `http://localhost:${args.port}/`;
 let failed = false;
 const SIZES = { desktop: { width: 1360, height: 820 }, phone: { width: 390, height: 664, touch: true } };
 
+// Whether the pill with messages would be clear of the buttons under it
+const clear = (page) => page.evaluate(() => {
+  const toast = document.getElementById("toast"), was = [toast.hidden, toast.className];
+  toast.hidden = false;
+  toast.className = "";
+  const { bottom } = toast.getBoundingClientRect(), tops = [".commands", "#tmux-keys"].map((s) => document.querySelector(s)).filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect().top);
+  [toast.hidden, toast.className] = was;
+  return tops.length > 0 && tops.every((top) => bottom <= top);
+});
+
 async function open(size) {
   const { touch, ...viewport } = SIZES[size], phone = !!touch;
   const context = await browser.newContext({ viewport, isMobile: phone, hasTouch: phone });
@@ -155,8 +165,10 @@ async function visit(size) {
   await terminal();
   await page.click("#pods");
   await until("a command runs in one of them", shows, ["term", "1/1"]); // on a phone the titles can be out of view
+  if (phone) report(await clear(page), "a message is over tmux's keys, not behind them");
   await page.click('[data-tmux="kill-server"]');
   await until("tmux ends", () => !document.documentElement.hasAttribute("data-tmux"));
+  if (phone) report(await clear(page), "a message is over the commands too");
   await page.evaluate(() => demo.term.input("exit\r"));
   await until("a shell that ends is followed by a new one", shows, ["term", "Here is a new one"]);
 
@@ -243,7 +255,12 @@ async function crash() {
   await first.page.click("#about .dialog-close button").catch(() => {});
   await first.page.click("#info");
   await first.until("the cluster says where it is", shows, ["term", "control plane is running at"]);
+  const pills = (view) => first.page.evaluate((view) => [...document.querySelectorAll(`#${view}-view .map-empty button`)].map((b) => [b.innerText, b.getBoundingClientRect().x, b.getBoundingClientRect().y].join()).join("; "), view);
+  await first.tab("diagram");
+  await first.until("the diagram has things to start", () => document.querySelector("#diagram-view .map-empty button")?.checkVisibility());
+  const same = await pills("diagram");
   await first.tab("events");
+  first.report(await pills("events") === same, "which are in the same places among the events");
   await first.page.click('#events-view [data-run*="job.yaml"]');
   await first.until("the events have something to start", () => /Created pod: count-/.test(document.getElementById("events-view").innerText));
   for (const [file, what] of [["counter.yaml", 'pod/counter-2 condition met'], ["access.yaml", "pod/reader condition met"]]) {

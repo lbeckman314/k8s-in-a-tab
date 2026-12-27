@@ -2,7 +2,7 @@
 // whatever was clicked.
 import { all, allNodes, childrenOf, cluster, cpu, esc, exec, find, icon, isControl, isSystem, labelsOf, matches, mem, nameOf, nsOf, onChange, ownerOf, podsOn, stateOf, STOP, stopped, usageOf } from "./cluster.js";
 import { setUpDetails } from "./details.js";
-import { starters } from "./examples.js";
+import { nothing } from "./examples.js";
 
 export const SHORT = {
   Pod: "pod", Deployment: "deploy", ReplicaSet: "rs", StatefulSet: "sts", DaemonSet: "ds", Job: "job", CronJob: "cron", Service: "svc", Ingress: "ing",
@@ -205,8 +205,8 @@ export function setUpDiagram(view, { run, visible, toast, showTerminal }) {
     empty.hidden = g.apps.length + g.others.length > 0;
     if (!empty.hidden) {
       const html = cluster.synced
-        ? `<p><b>Nothing runs here yet</b>Start something, and watch it appear.</p>${starters()}`
-        : "<p><b>The cluster is on its way</b>What is in it shows here, and changes as it does.</p>";
+        ? nothing("Nothing runs here yet", "Start something, and watch it here.", true)
+        : nothing("The cluster is on its way", "What is in it shows here.");
       if (empty.last !== html) empty.innerHTML = empty.last = html;
     }
     // Its boxes are only laid out again if something came or went

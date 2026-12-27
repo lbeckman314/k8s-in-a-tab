@@ -25,8 +25,10 @@ export const commandOf = (e) => e.run ?? `kubectl apply -f ${e.file}`;
 export const CHAOS = "flame"; // marks what fails on purpose
 // For the views that have nothing to show yet
 const pill = (e) => `<button type="button"${e.chaos ? ' class="chaos"' : ""} data-run="${commandOf(e)}"${e.see ? " data-see" : ""} title="${e.text}">${icon(e.icon)}${e.name}</button>`;
-export const starters = () => `<div class="starters">${EXAMPLES.filter((e) => !e.chaos).map(pill).join("")}</div>
+const starters = () => `<div class="starters">${EXAMPLES.filter((e) => !e.chaos).map(pill).join("")}</div>
   <p class="chaos-title">${icon(CHAOS)}Or break something on purpose</p><div class="starters">${EXAMPLES.filter((e) => e.chaos).map(pill).join("")}</div>`;
+// The Diagram and Events tabs' first screen, the same in both
+export const nothing = (title, text = "", start = false) => `<p><b>${title}</b>${text}</p>${start ? starters() : ""}`;
 // To look around with
 export const BASICS = ["kubectl get all", "kubectl get nodes -o wide", "kubectl get pods -A -o wide", "kubectl top nodes", "kubectl get events", "kubectl api-resources", "kubectl explain pod.spec.containers"];
 export const CLEAR = `kubectl delete --ignore-not-found ${EXAMPLES.map((e) => `-f ${e.file}`).join(" ")}`;
