@@ -1,0 +1,8 @@
+k9s:
+  skipLatestRevCheck: true
+  noExitOnCtrlC: true
+  ui:
+    logoless: true
+    splashless: true
+    enableMouse: true
+    skin: page

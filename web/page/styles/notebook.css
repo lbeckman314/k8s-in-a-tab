@@ -1,0 +1,11 @@
+/* A lab notebook: squared paper, tape and handwriting */
+:root { --page: #e9eef2; --ink: #1d2b50; --soft: #44537c; --panel: transparent; --screen: #fdfdfb; --screen-ink: #1d2b50; --terminal: light; --btn: #fff3a3; --btn-ink: #1d2b50; --btn-hover: #ffec70; --main: #ffb3c1; --main-ink: #43101c; --pod: #1d2b50; --pod-ink: #fff; --start: #b9c7ea; --done: #7d8db8; --done-ink: #0c1430; --fail: #d93636; --fail-ink: #fff; --bar: #1d2b50; --focus: #d93636; --r: 2px; --font: "Segoe Print", "Bradley Hand", "Chalkboard SE", "Comic Neue", cursive; }
+body { background: linear-gradient(#b8cbe080 1px, transparent 1px) 0 0 / 100% 22px, linear-gradient(90deg, #b8cbe080 1px, transparent 1px) 0 0 / 22px 100%, #fbfcfd; }
+#commands button { box-shadow: 1px 3px 6px #0003; }
+@media (min-width: 861px) {
+header { padding-left: 84px; } body::before { content: ""; position: fixed; left: 60px; top: 0; bottom: 0; width: 2px; background: #e58b8b; }
+  main { grid-template: "screen try" minmax(0, 1fr) "node try" auto / minmax(0, 1fr) 300px; padding: 12px 28px 20px 84px; gap: 16px 34px; }
+  #screen { overflow: visible; border: 1px solid #c8d1de; box-shadow: 0 6px 18px #1d2b5026; rotate: -.35deg; } #screen::before { content: ""; position: absolute; z-index: 3; top: -14px; left: 44%; width: 110px; height: 28px; background: #f4e7a8cc; rotate: -2deg; } #terminal { overflow: hidden; }
+  #commands { gap: 9px; } #commands button { min-height: 46px; padding-block: .3rem; line-height: 1.2; } #commands button:nth-child(odd) { rotate: -1deg; } #commands button:nth-child(even) { rotate: .8deg; }
+  #pods, #empty { min-height: 88px; padding: 4px 0; margin: 0; max-height: 22vh; }
+}

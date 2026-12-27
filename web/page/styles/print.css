@@ -1,0 +1,8 @@
+/* A two-colour risograph print: blue and orange dots on paper */
+:root { --page: #f7f6f2; --ink: #1b2a8c; --soft: #1b2a8c; --panel: transparent; --screen: #1b2a8c; --screen-ink: #fdf8f0; --btn: #f7f6f2; --btn-line: #1b2a8c; --btn-hover: #ffd9c9; --main: #ff5b35; --main-ink: #1b0a3c; --pod: #ff5b35; --pod-ink: #1b0a3c; --start: #ffc4b3; --start-ink: #1b2a8c; --done: #1b2a8c; --fail: #1b0a3c; --fail-ink: #fff; --bar: #ff5b35; --focus: #ff5b35; --r: 0px; --font: Futura, "Century Gothic", "Avenir Next", system-ui, sans-serif; }
+h1 { font-weight: 800; } .pod { filter: none; }
+@media (min-width: 861px) {
+body { background: radial-gradient(circle, #ff5b35 2.4px, #0000 2.8px) 0 0 / 11px 11px, #f7f6f2; } header { background: #f7f6f2; padding: 16px 28px; } h1 { font-size: 2.4rem; text-shadow: 4px 3px 0 #ff5b3599; }
+  main { grid-template: "screen node" minmax(0, 1fr) "screen try" auto / minmax(0, 1fr) 350px; padding: 28px; gap: 0; }
+  #screen { box-shadow: -10px 10px 0 #ff5b35; } #node, #try { background: #f7f6f2; padding: 16px 20px; } #node { display: flex; flex-direction: column; } #pods, #empty { flex: 1; max-height: none; min-height: 90px; padding: 8px 0; margin: 0; } #commands { gap: 0; margin-bottom: 0; } #commands button { min-height: 38px; margin-bottom: -1px; padding-block: .25rem; font-weight: 600; } .small { display: none; }
+}

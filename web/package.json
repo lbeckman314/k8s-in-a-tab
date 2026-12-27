@@ -1,0 +1,21 @@
+{
+  "name": "k8s-in-a-tab-page",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.20" },
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node check.mjs",
+    "site": "node site.mjs",
+    "serve": "node serve.mjs"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    "fzstd": "0.1.1",
+    "unkernel": "0.3.0-261211-8c60aa6"
+  },
+  "devDependencies": {
+    "playwright-core": "1.56.1"
+  }
+}

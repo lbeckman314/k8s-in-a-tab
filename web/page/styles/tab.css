@@ -1,0 +1,11 @@
+/* The title is a browser tab, and the terminal its page */
+@media (min-width: 861px) { h1 { display: flex; align-items: center; gap: .55rem; } }
+h1::before { content: ""; display: none; width: 20px; height: 20px; background: #326ce5; clip-path: polygon(50% 0, 90% 19%, 100% 62%, 72% 100%, 28% 100%, 0 62%, 10% 19%); }
+@media (min-width: 861px) {
+header { padding: 14px 16px 0; align-items: flex-end; }
+  h1::before { display: block; }
+  h1 { padding: 13px 22px; margin-left: 14px; background: var(--screen); border-radius: 10px 10px 0 0; }
+  header p, #styles, header > a { margin-bottom: 9px; }
+  main { padding-bottom: 16px; }
+  #commands { gap: 4px; margin-bottom: 0; } #commands button { min-height: 38px; padding-block: .3rem; } #pods { max-height: 42vh; padding: 10px 14px; } .small { display: none; }
+}

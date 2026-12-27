@@ -1,0 +1,11 @@
+/* A control room: grey steel, lamps and square keys */
+:root { --page: #c9cdc6; --ink: #1d211d; --soft: #434a43; --panel: #20261f; --screen: #0e1510; --screen-ink: #d8eed9; --btn: #ece9df; --btn-ink: #1d211d; --btn-line: #8b9088; --btn-hover: #fffdf5; --main: #c23a21; --main-ink: #fff; --pod: #7bd88a; --pod-ink: #07220c; --start: #f3c14b; --start-ink: #2c1d00; --done: #59635a; --done-ink: #fff; --fail: #ff5b45; --fail-ink: #2a0400; --bar: #7bd88a; --focus: #1559c9; --r: 6px; --font: "DIN Alternate", "Bahnschrift", "Arial Narrow", system-ui, sans-serif; }
+.pod { clip-path: none; border-radius: 5px; box-shadow: inset 0 2px 0 #fff6, 0 0 12px -2px var(--pod); }
+#commands button { box-shadow: 0 3px 0 #7f857c; } #commands button:active { translate: 0 3px; box-shadow: none; } #commands .main { box-shadow: 0 3px 0 #8e2816; }
+@media (min-width: 861px) {
+main { grid-template: "node screen" minmax(0, 1fr) "try try" auto / 340px minmax(0, 1fr); gap: 16px; }
+  #screen { border: 12px solid #8f958c; border-radius: 18px; }
+  #node { display: flex; flex-direction: column; } #pods, #empty { flex: 1; max-height: none; border: 4px solid #8f958c; } #empty { --soft: #b8c4b8; } #pods { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); } .pod { width: 100%; }
+  #try { display: flex; gap: 20px; align-items: center; } #try h2, #try .small:last-child { display: none; } .small { max-width: 200px; margin: 0; }
+  #commands { flex: 1; grid-template-columns: repeat(7, 1fr); margin: 0; } #commands button { text-align: center; min-height: 84px; font-size: .92rem; line-height: 1.25; }
+}

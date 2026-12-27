@@ -1,0 +1,10 @@
+/* A harbour: pods are shipping containers on the quay */
+:root { --page: #bfe3ee; --ink: #0c2f40; --soft: #234b5c; --panel: transparent; --screen: #0c2f40; --screen-ink: #eaf7fb; --btn: #fff; --btn-hover: #e9f6fa; --main: #c33f19; --main-ink: #fff; --pod: #c33f19; --pod-ink: #fff; --start: #f3b23c; --start-ink: #3b2300; --done: #2e7f8f; --fail: #7a1420; --fail-ink: #fff; --bar: #f3b23c; --focus: #e4572e; --r: 6px; }
+.pod { clip-path: none; width: 96px; height: 46px; padding: 2px 6px; border: 2px solid #0003; background-image: repeating-linear-gradient(90deg, #0000 0 7px, #0000001c 7px 10px); }
+li:nth-child(3n + 2) .pod[data-state="ready"] { background-color: #1f6fae; } li:nth-child(3n) .pod[data-state="ready"] { background-color: #2f7d4f; }
+@media (min-width: 861px) {
+body { background: linear-gradient(#a5d8ea, #dff2f2 74%, #0000 74%), linear-gradient(#2e7f8f, #12495c); }
+  main { grid-template: "screen try" minmax(0, 1fr) "node node" 210px / minmax(0, 1fr) 320px; padding-bottom: 0; } #commands { gap: 6px; } #commands button { min-height: 40px; padding-block: .3rem; } .small { margin-bottom: .2rem; }
+  #node { margin: 0 -16px; padding: 0 28px; background: linear-gradient(#0000 158px, #59656b 158px, #3f494e); position: relative; } #node h2, #count { position: absolute; bottom: 13px; color: #fff; } #count { right: 28px; } 
+  #pods, #empty { height: 158px; min-height: 0; margin: 0; padding: 0 0 0; } #pods { display: flex; flex-wrap: wrap-reverse; align-content: flex-start; gap: 3px; overflow-y: auto; } #empty { color: #0c2f40; background: none; }
+}

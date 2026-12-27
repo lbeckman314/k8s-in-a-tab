@@ -1,0 +1,8 @@
+/* Clay: soft, round and pastel */
+:root { --page: #f6d9d3; --ink: #4a2c3b; --soft: #6d4657; --panel: #fbeae4; --screen: #43283a; --screen-ink: #ffeef0; --btn: #cfe6df; --btn-hover: #dcf0ea; --main: #f08a7c; --main-ink: #3a1018; --pod: #a9d5c8; --pod-ink: #173c33; --start: #f9cf8b; --start-ink: #4a2c00; --done: #cbb8e0; --done-ink: #33204a; --fail: #e4574b; --fail-ink: #fff; --bar: #f08a7c; --focus: #4a2c3b; --r: 24px; --font: Nunito, "Varela Round", ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+#commands button, .pod { box-shadow: inset 0 -5px 8px #0000001c, inset 0 4px 6px #ffffff90, 0 6px 12px #8b4a4a26; } .pod { clip-path: none; border-radius: 26px; } #commands button { font-weight: 650; }
+@media (min-width: 861px) {
+main { grid-template: "node screen" minmax(0, 1fr) "node try" auto / 300px minmax(0, 1fr); padding: 4px 24px 22px; gap: 20px; }
+  #screen { border-radius: 32px; border: 12px solid #fbeae4; box-shadow: 0 14px 30px #8b4a4a30; } #node { display: flex; flex-direction: column; background: #fbeae4; border-radius: 32px; padding: 20px; box-shadow: 0 14px 30px #8b4a4a30; } #pods, #empty { flex: 1; max-height: none; padding: 6px 0; }
+  #try h2, .small { display: none; } #commands { display: flex; flex-wrap: wrap; margin: 0; gap: 10px; padding-bottom: 14px; }
+}

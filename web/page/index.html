@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>k8s-in-a-tab</title>
+  <meta name="description" content="A small Kubernetes cluster that runs in this browser tab, with kubectl and K9s.">
+  <link rel="icon" href="favicon.svg">
+  <link rel="stylesheet" href="xterm/xterm.css">
+  <link rel="stylesheet" href="base.css">
+  <link id="style" rel="stylesheet" href="styles/tab.css">
+</head>
+<body>
+  <header>
+    <h1>k8s-in-a-tab</h1>
+    <p>A small Kubernetes cluster, running in this browser tab.</p>
+    <div id="styles" role="group" aria-label="Style of the page">
+      <button id="style-before" type="button" aria-label="Previous style">‹</button>
+      <select id="style-name" aria-label="Style"></select>
+      <button id="style-next" type="button" aria-label="Next style">›</button>
+    </div>
+    <a href="https://github.com/lbeckman314/k8s-in-a-tab">GitHub</a>
+  </header>
+
+  <main>
+    <section id="screen" aria-label="Terminal">
+      <div id="terminal" class="waiting"></div>
+      <div id="loading">
+        <p id="stage" role="status">Getting ready…</p>
+        <progress id="progress" max="1" value="0" aria-label="Loading"></progress>
+        <p id="detail"></p>
+        <button id="again" type="button" hidden>Try again</button>
+      </div>
+      <p id="note" role="status" hidden></p>
+      <div id="keys" role="toolbar" aria-label="Terminal keys">
+        <button type="button" data-key="esc">Esc</button>
+        <button type="button" data-key="tab">Tab</button>
+        <button type="button" data-key="ctrl" aria-pressed="false">Ctrl</button>
+        <button type="button" data-key="left" aria-label="Left">←</button>
+        <button type="button" data-key="up" aria-label="Up">↑</button>
+        <button type="button" data-key="down" aria-label="Down">↓</button>
+        <button type="button" data-key="right" aria-label="Right">→</button>
+        <button type="button" data-key="enter">Enter</button>
+      </div>
+      <div id="k9s-keys" role="toolbar" aria-label="K9s">
+        <button type="button" data-keys="l">Logs</button>
+        <button type="button" data-keys="d">Describe</button>
+        <button type="button" data-keys="y">YAML</button>
+        <button type="button" data-keys="s">Shell</button>
+        <button type="button" data-keys=":">Command</button>
+        <button type="button" data-keys="?">Help</button>
+        <button type="button" data-quit>Quit K9s</button>
+      </div>
+    </section>
+
+    <section id="node" aria-labelledby="node-title">
+      <h2 id="node-title">controlplane</h2>
+      <ul id="pods" aria-label="Pods"></ul>
+      <p id="empty">No pods yet. Start the web servers and they appear here.</p>
+      <p id="count" role="status"></p>
+    </section>
+
+    <section id="try" aria-labelledby="try-title">
+      <h2 id="try-title">Try it</h2>
+      <div id="commands"></div>
+      <p class="small">The cluster has no network outside this tab, and one image, <code>busybox:1.38.0</code>.
+        Reload the page for a fresh one.</p>
+      <p class="small" id="versions"></p>
+    </section>
+  </main>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

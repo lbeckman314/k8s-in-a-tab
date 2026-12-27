@@ -1,0 +1,12 @@
+#!/bin/sh
+# Prints a line of JSON whenever a pod changes, for the page's drawing.
+k=${KUBECONFIG:-$HOME/.kube/config}
+exec 3<&-
+curl -sN --cacert "$(d=$(mktemp); sed -n 's/.*certificate-authority-data: \([^}]*\)}.*/\1/p' "$k" | base64 -d > "$d"; echo "$d")" \
+  -H "Authorization: Bearer $(sed -n 's/.*token: \([^}]*\)}.*/\1/p' "$k")" \
+  "https://127.0.0.1:6443/api/v1/pods?watch=1" |
+  jq -c --unbuffered '{type, pod: .object | {uid: .metadata.uid, name: .metadata.name, namespace: .metadata.namespace,
+    phase: (if .metadata.deletionTimestamp then "Terminating" else .status.phase end),
+    ready: ([.status.containerStatuses[]?.ready] | length > 0 and all),
+    restarts: ([.status.containerStatuses[]?.restartCount] | add),
+    why: ([.status.containerStatuses[]?.state.waiting.reason // empty] | first)}}'

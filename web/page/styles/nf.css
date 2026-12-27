@@ -1,0 +1,16 @@
+/* Like the nf-ga4gh demo: its colours, buttons and split window */
+:root { --page: #fff; --ink: #160f26; --soft: #545555; --panel: #f6f6f8; --screen: #160f26; --screen-ink: #f7f7f7; --btn: transparent; --btn-line: #cfcfd6; --btn-hover: #e3e3e6; --main: #0dc09d; --main-ink: #160f26;
+  --pod: #0dc09d; --pod-ink: #160f26; --start: #c9f3ea; --start-ink: #0b4a3d; --done: #dcdce2; --done-ink: #160f26; --fail: #ff8a80; --fail-ink: #3d0a05; --bar: #0dc09d; --focus: #087f68; --r: 4px; --font: Inter, system-ui, sans-serif; --head: Degular, Inter, system-ui, sans-serif; }
+header { background: #160f26; color: #f7f7f7; --soft: #b9b5c4; }
+@media (min-width: 861px) {
+body { grid-template: "head node" auto "screen node" auto "screen try" minmax(0, 1fr) / minmax(0, 1fr) 40%; }
+  header { grid-area: head; padding: 8px 14px; } header p { display: none; }
+  h1 { font-size: 1rem; }
+  h1::after { content: " demo"; font: italic 400 1.15em/1 Georgia, serif; color: #0dc09d; }
+  main { display: contents; }
+  #screen { border-radius: 0; } #terminal { margin-top: 6px; }
+  #node, #try { padding: 12px 18px; border-left: 6px solid #e3e3e6; }
+  #node h2 { border-bottom: 1px solid #e3e3e6; padding-bottom: 9px; }
+  #pods { max-height: 34vh; }
+  #commands { display: flex; flex-wrap: wrap; } #commands button { min-height: 36px; padding: .3rem .8rem; font-size: .9rem; }
+}

@@ -1,0 +1,13 @@
+/* A desktop: windows over a wallpaper, and a dock */
+:root { --page: #2b6a78; --ink: #fff; --soft: #e2f1f1; --panel: #f5f5f3; --screen: #1c1d21; --btn: #ffffffe8; --btn-ink: #1d1f24; --btn-hover: #fff; --main: #1d1f24; --main-ink: #fff; --pod: #2b6a78; --pod-ink: #fff; --start: #f1b07a; --start-ink: #331500; --done: #c7ccd0; --done-ink: #1d1f24; --fail: #e14b3b; --fail-ink: #fff; --bar: #f1b07a; --focus: #f1b07a; --r: 12px; }
+body { background: radial-gradient(90% 70% at 85% 110%, #f1a36b, transparent 70%), radial-gradient(80% 60% at 10% 110%, #b4567a, transparent 70%), linear-gradient(#173f56, #2f7f86); }
+@media (min-width: 861px) {
+header { padding: 5px 16px; background: #0b1c2899; font-size: .9rem; } h1 { font-size: .95rem; } #styles select, #styles button { height: 28px; }
+  main { display: block; position: relative; padding: 0; }
+  #screen { position: absolute; inset: 26px 25% 104px 36px; box-shadow: 0 24px 60px #0009; }
+  #screen::before, #node::before { content: "Terminal"; display: block; padding: 9px; text-align: center; font-size: .85rem; background: radial-gradient(circle at 20px 50%, #ff6058 6px, transparent 6.5px), radial-gradient(circle at 40px 50%, #ffbd2e 6px, transparent 6.5px), radial-gradient(circle at 60px 50%, #28c941 6px, transparent 6.5px), #ffffff14; }
+  #node { position: absolute; right: 36px; top: 88px; width: 32%; max-width: 440px; min-width: 330px; background: #f5f5f3; color: #1d1f24; --soft: #50555c; border-radius: 12px; overflow: hidden; box-shadow: 0 24px 60px #0009; } #node::before { content: "Pods"; background-color: #dfdfdc; }
+  #node h2, #count { padding: 0 16px; } #node h2 { margin-top: 12px; } #count { padding-bottom: 12px; } #pods { max-height: 44vh; }
+  #try { position: absolute; bottom: 14px; left: 50%; translate: -50%; overflow: visible; } #try h2, .small { display: none; }
+  #commands { display: flex; margin: 0; padding: 10px; background: #ffffff38; border-radius: 20px; } #commands button { width: 112px; min-height: 58px; text-align: center; font-size: .82rem; line-height: 1.2; padding: .3rem; }
+}

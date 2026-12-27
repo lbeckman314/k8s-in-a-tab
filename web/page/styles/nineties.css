@@ -1,0 +1,12 @@
+/* A program of the nineties: grey bevels and a blue title bar */
+:root { --page: #008080; --ink: #000; --soft: #000; --panel: #fff; --screen: #000; --screen-ink: #d8d8d8; --btn: #c0c0c0; --btn-hover: #cbcbcb; --main: #c0c0c0; --main-ink: #000; --pod: #000080; --pod-ink: #fff; --start: #ffff66; --start-ink: #000; --done: #666; --fail: #e00000; --fail-ink: #fff; --bar: #0000c8; --focus: #000; --r: 0px; --font: "MS Sans Serif", Tahoma, Geneva, Verdana, sans-serif; }
+body { font-size: 14px; background: #c0c0c0; }
+header { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; --soft: #fff; padding-block: 5px; } h1 { font-size: 1rem; }
+#commands button, #styles button { background: #c0c0c0; color: #000; border: 2px solid; border-color: #fff #404040 #404040 #fff; } #commands button:active { border-color: #404040 #fff #fff #404040; } #commands .main { font-weight: 700; outline: 1px solid #000; }
+.pod { clip-path: none; border: 2px solid; border-color: #ffffff80 #0008 #0008 #ffffff80; }
+@media (min-width: 861px) {
+main { grid-template: "try try" auto "screen node" minmax(0, 1fr) / minmax(0, 1fr) 320px; gap: 8px; padding: 8px; }
+  #try h2, .small { display: none; } #commands { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 2px; } #commands button { min-height: 32px; padding: .2rem .8rem; }
+  #screen, #pods, #empty { border: 2px solid; border-color: #808080 #fff #fff #808080; }
+  #node { display: flex; flex-direction: column; } #pods, #empty { flex: 1; max-height: none; }
+}

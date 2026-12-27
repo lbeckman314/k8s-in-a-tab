@@ -1,0 +1,9 @@
+/* An engineering datasheet: a cobalt strip and ruled panels */
+:root { --page: #fff; --ink: #0b1020; --soft: #49506a; --panel: #eef2ff; --screen: #0a0d18; --btn: #fff; --btn-line: #0b1020; --btn-hover: #eef2ff; --main: #1240e0; --main-ink: #fff; --pod: #1240e0; --pod-ink: #fff; --start: #c5d1ff; --done: #0b1020; --fail: #ff5a36; --fail-ink: #1a0500; --bar: #6f8dff; --focus: #ff5a36; --r: 0px; --font: Inter, "Helvetica Neue", Arial, sans-serif; --head: "Space Grotesk", Inter, Arial, sans-serif; }
+header { background: #1240e0; color: #fff; --soft: #dbe3ff; }
+@media (min-width: 861px) {
+main { gap: 0; padding: 0; grid-template: "screen screen" minmax(0, 1fr) "node try" auto / minmax(0, 5fr) minmax(0, 6fr); }
+  #node, #try { padding: 16px; border-top: 2px solid #0b1020; } #try { border-left: 2px solid #0b1020; }
+  #pods { max-height: 26vh; } 
+  #commands { grid-template-columns: 1fr 1fr; gap: 0; padding: 0; } #commands button { margin: 0 -1px -1px 0; min-height: 40px; padding-block: .3rem; }
+}

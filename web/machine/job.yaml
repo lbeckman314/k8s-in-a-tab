@@ -1,0 +1,17 @@
+# Six pieces of work, two at a time:
+#   kubectl apply -f job.yaml
+#   kubectl logs -l job-name=count --prefix
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: count
+spec:
+  completions: 6
+  parallelism: 2
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: count
+        image: busybox:1.38.0
+        command: [sh, -c, 'for i in 1 2 3; do echo "$HOSTNAME counts $i"; sleep 1; done']

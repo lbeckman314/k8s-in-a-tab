@@ -1,0 +1,84 @@
+// Assembles the page into out/site: the page, unkernel, xterm.js, the machine's
+// disk, and the saved machine in zstd-compressed parts, which the page
+// decompresses as they arrive. Run build.mjs first.
+//
+//   node site.mjs [--out DIR]
+import { createHash } from "node:crypto";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { zstdCompress, constants as zc } from "node:zlib";
+import { join, resolve } from "node:path";
+import { parseArgs, promisify } from "node:util";
+
+const here = import.meta.dirname;
+const { values: args } = parseArgs({ options: { out: { type: "string", default: join(here, "out") } } });
+const out = resolve(args.out), site = join(out, "site"), mods = join(here, "node_modules");
+await rm(site, { recursive: true, force: true });
+await mkdir(join(site, "xterm"), { recursive: true });
+await cp(join(here, "page"), site, { recursive: true });
+await cp(join(mods, "unkernel/dist"), join(site, "unkernel"), { recursive: true });
+await patchUnkernel();
+for (const [from, to] of [["xterm/lib/xterm.mjs", "xterm.mjs"], ["xterm/css/xterm.css", "xterm.css"], ["addon-fit/lib/addon-fit.mjs", "addon-fit.mjs"]])
+  await cp(join(mods, "@xterm", from), join(site, "xterm", to));
+await cp(join(mods, "fzstd/esm/index.mjs"), join(site, "fzstd.mjs"));
+
+const info = JSON.parse(await readFile(join(out, "machine.json"), "utf8"));
+// The names have a hash of what is in the files: a browser that has kept some
+// of them from an older machine can't mix them with this one's.
+const hash = (bytes) => createHash("sha256").update(bytes).digest("hex").slice(0, 10);
+info.disk = `root.${info.distroSha256.slice(0, 10)}.erofs`;
+await cp(join(out, "root.erofs"), join(site, info.disk));
+const raw = await readFile(join(out, "machine.snap"));
+// Each part is a zstd frame of its own, of whole records of the snapshot (see
+// snapshotFrom in page/machine.js), after the header in the first one.
+const RECORD = 4 + 65536;
+const partBytes = 256 * RECORD; // 16 MiB
+const header = 12 + raw.readUInt32LE(8);
+const start = header + JSON.parse(raw.subarray(12, header)).inputBytes;
+const cuts = [0];
+for (let at = start + partBytes; at < raw.length; at += partBytes) cuts.push(at);
+info.snapshotParts = await Promise.all(cuts.map(async (offset, i) => {
+  const slice = raw.subarray(offset, cuts[i + 1]);
+  const zst = await promisify(zstdCompress)(slice, { params: { [zc.ZSTD_c_compressionLevel]: 19 } });
+  const file = `machine.${String(i).padStart(3, "0")}.${hash(zst)}.zst`;
+  await writeFile(join(site, file), zst);
+  return { file, offset, bytes: slice.length, size: zst.length };
+}));
+info.compressedBytes = info.snapshotParts.reduce((sum, part) => sum + part.size, 0);
+await writeFile(join(site, "machine.json"), JSON.stringify(info, null, 2) + "\n");
+console.log(`site in ${site}: the machine is a download of ${(info.compressedBytes / 2 ** 20).toFixed(1)} MiB`);
+
+// unkernel restores a snapshot from one buffer as big as the machine's memory,
+// next to the memory itself: twice over is more than a phone gives a page.
+// These let the page pass the snapshot in pieces (snapshot.memory.records),
+// which unkernel's worker copies into place one at a time, freeing each.
+// And the worker reads the disk with page/steady.js: a read that fails, as when
+// a phone's page was left for another app, breaks the machine.
+// They fit the version package.json pins; one that no longer fits stops the
+// build here.
+async function patchUnkernel() {
+  const patch = async (file, find, replace) => {
+    const path = join(site, "unkernel", file);
+    const code = await readFile(path, "utf8");
+    if (code.split(find).length !== 2) throw new Error(`unkernel/${file} has changed: update patchUnkernel in site.mjs`);
+    await writeFile(path, code.replace(find, () => replace));
+  };
+  // the page gives the pieces to the worker, rather than copying them
+  await patch("_chunks/core.mjs",
+    "if (!(m.buffer instanceof ArrayBuffer)) return [sentSnapshot(s), []];",
+    "if (!(m.buffer instanceof ArrayBuffer)) return [sentSnapshot(s), (m.records ?? []).map((r) => r.buffer)];");
+  const { steady } = await import("./page/steady.js");
+  if (/["\\]/.test(steady)) throw new Error('page/steady.js: no " or \\ in steady(), which goes into a string');
+  // on one line: without its comments
+  const source = String(steady).replace(/\/\/.*$/gm, "").replace(/\s*\n\s*/g, " ");
+  await patch("web.mjs", "/*unkernel-worker:web*/", `/*unkernel-worker:web*/self.fetch=(${source})({tries:40});`);
+  // the worker's restoreSnapshotMemory(memory, snapshot memory, end of what the
+  // kernel's module put there). The worker is in a string: no " or \ in here.
+  const restore = "function ms(e,t,n=e.byteLength){";
+  await patch("web.mjs", restore, restore + "if(t.records){" +
+    "e.fill(0,0,n);" +
+    "for(let r;r=t.records.shift();){" +
+    "const v=new DataView(r.buffer,r.byteOffset);" +
+    "for(let i=0;i<r.length;i+=65540)e.set(r.subarray(i+4,i+65540),v.getUint32(i,!0)*65536);" +
+    "r.buffer.transfer?.(0)}" +
+    "return}");
+}

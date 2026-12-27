@@ -1,0 +1,24 @@
+# In the terminal's own colours, which are those of the page's style.
+k9s:
+  body: {fgColor: default, bgColor: default, logoColor: blue}
+  prompt: {fgColor: default, bgColor: default, suggestColor: gray}
+  help: {fgColor: default, bgColor: default, sectionColor: teal, keyColor: blue, numKeyColor: purple}
+  info: {fgColor: teal, sectionColor: default}
+  dialog: {fgColor: default, bgColor: default, buttonFgColor: default, buttonBgColor: default, buttonFocusFgColor: black, buttonFocusBgColor: aqua, labelFgColor: teal, fieldFgColor: default}
+  frame:
+    border: {fgColor: blue, focusColor: blue}
+    menu: {fgColor: default, keyColor: blue, numKeyColor: purple}
+    crumbs: {fgColor: white, bgColor: navy, activeColor: blue}
+    status: {newColor: green, modifyColor: teal, addColor: green, errorColor: red, highlightColor: purple, killColor: maroon, completedColor: gray}
+    title: {fgColor: teal, bgColor: default, highlightColor: purple, counterColor: blue, filterColor: green}
+  views:
+    charts: {bgColor: default}
+    table:
+      fgColor: default
+      bgColor: default
+      cursorFgColor: black
+      cursorBgColor: aqua
+      header: {fgColor: default, bgColor: default, sorterColor: teal}
+    xray: {fgColor: default, bgColor: default, cursorColor: aqua, graphicColor: blue}
+    yaml: {keyColor: blue, colonColor: gray, valueColor: default}
+    logs: {fgColor: default, bgColor: default, indicator: {fgColor: teal, bgColor: default}}
