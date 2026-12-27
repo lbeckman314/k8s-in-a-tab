@@ -1,4 +1,4 @@
-# k8s-in-a-tab
+# k8s in a tab
 
 Enough of Kubernetes for one small machine, in one 9 MB program: the API server, the
 controllers, the kubelet, the container runtime, the network and DNS. It is meant to be small
@@ -11,6 +11,7 @@ enough for Linux running in a web page, compiled to WebAssembly by
 - a live diagram of what is in the cluster, and of which pod is on which of its simulated nodes: stop one, and watch its pods move. Click anything in it for its state, logs, events and YAML, to
   scale or delete it, or to find out why it fails,
 - [K9s](https://k9scli.io), about 60 MB more when it first opens,
+- your cluster kept in the browser between reloads: objects, volumes and your files, in tens of kilobytes,
 - charts of what the machine and the pods use, and the cluster's events.
 
 > [!WARNING]
@@ -72,9 +73,10 @@ node build.mjs && node site.mjs && node serve.mjs   # then open http://localhost
 | --- | --- |
 | Prometheus and Grafana | Not included: they need several hundred MB of memory, more than the page's machine has |
 | Client certificates, audit logs, admission policies | No |
-| Saved state | Objects are kept in memory, and gone after a restart |
+| Saved state | In memory. `GET /state` saves the objects and volumes to a file and `POST /state` puts them back, which the page does around a reload; pods start again |
 | Images | Read from archives (`docker save`), not from registries |
 | Admission webhooks, network policies, quotas | Not applied |
+| Files with `kind: List` | Need `--validate=false`; files with several documents don't |
 | `kubectl attach`, and `kubectl run -i` | Refused; `kubectl logs` and `kubectl exec -it` work |
 | Nodes on other machines | No: all nodes share one Linux, its CPU and its memory |
 
@@ -91,10 +93,9 @@ other programs.
 
 - real Kubernetes, with all that it does,
 - images straight from Docker Hub,
-- objects and volumes that are still there after a reload,
 - nodes that are machines of their own, network policies, or a package to put a cluster in a page of your own.
 
-**Use k8s-in-a-tab if you want**
+**Use k8s in a tab if you want**
 
 - the usual command-line programs, such as `kubectl`, K9s or a workflow engine, beside the cluster in
   the same Linux,
@@ -102,12 +103,12 @@ other programs.
 - little to download and little memory,
 - the same program outside of a browser, for example as a quick cluster for tests in CI.
 
-| | Tabernetes | k8s-in-a-tab |
+| | Tabernetes | k8s in a tab |
 | --- | --- | --- |
 | Control plane | The real one | A reimplementation, about 10 MB with its Linux |
 | A pod | A Linux of its own | Processes in one shared Linux |
 | Images | From registries | From archives, built into the page |
-| After a reload | The cluster is still there, its pods start again | A new cluster |
+| After a reload | The cluster is still there, its pods start again | The same |
 | Nodes | Each tab, and machines with Docker | Simulated, in one Linux |
 | Outside of a browser | Not described | One program for Linux |
 

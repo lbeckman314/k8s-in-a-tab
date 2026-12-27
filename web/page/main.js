@@ -3,10 +3,11 @@
 import { checkSupport, createKernel } from "./unkernel/web.mjs";
 import { Terminal } from "./xterm/xterm.mjs";
 import { FitAddon } from "./xterm/addon-fit.mjs";
-import { cluster, follow } from "./cluster.js";
+import { cluster, follow, icon } from "./cluster.js";
 import { setUpDiagram } from "./diagram.js";
+import { forget, keep } from "./state.js";
 import { setUpEvents } from "./events.js";
-import { BASICS, CLEAR, colored, commandOf, EXAMPLES } from "./examples.js";
+import { BASICS, CHAOS, CLEAR, colored, commandOf, EXAMPLES } from "./examples.js";
 import { startLoading } from "./loading.js";
 import { download, fetchSteadily, get, reloadForIsolation, report, startAfresh, startWorker } from "./machine.js";
 import { setUpMetrics } from "./metrics.js";
@@ -229,8 +230,8 @@ function setUpFontSize(fit) {
 // Commands from the page's buttons run in the terminal: at once if the machine is
 // up, else as soon as it is
 let runNow = null;
-function run(line) {
-  if (!["diagram", "events"].includes(root.dataset.view)) showView("terminal"); // what these start is followed there
+function run(line, see = false) {
+  if (see || !["diagram", "events"].includes(root.dataset.view)) showView("terminal"); // what these start is followed there
   if (runNow) return runNow(line);
   pending = line;
   status();
@@ -261,6 +262,12 @@ function setUpDialogs() {
   $("about-skip").checked = kept.get("about") === "skip";
   $("about-skip").onchange = () => kept.set("about", $("about-skip").checked ? "skip" : null);
   globalThis.early?.click(); // chosen before this script was there
+  $("new-cluster").onclick = () => {
+    if ($("new-cluster").dataset.sure) return forget().then(() => location.reload());
+    $("new-cluster").dataset.sure = "1";
+    $("new-cluster").textContent = "Really delete this one?";
+    setTimeout(() => { delete $("new-cluster").dataset.sure; $("new-cluster").textContent = "Start a new cluster"; }, 4000);
+  };
   $("clear").dataset.cmd = CLEAR;
   $("clear").title = CLEAR;
 }
@@ -275,7 +282,8 @@ function openExamples() {
     for (const example of EXAMPLES) {
       const { file, name, text, then } = example, command = commandOf(example);
       const li = document.createElement("li");
-      li.innerHTML = `<h3>${name} <code>${file}</code></h3><p></p><div class="example-buttons">
+      if (example.chaos) li.className = "chaos";
+      li.innerHTML = `<h3>${name} <code>${file}</code>${example.chaos ? ` <span class="tag">${icon(CHAOS)}fails on purpose</span>` : ""}</h3><p></p><div class="example-buttons">
         <button type="button" class="primary"><svg class="icon" aria-hidden="true"><use href="icons.svg#player-play"/></svg>Run</button>
         <button type="button" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="icons.svg#file-code"/></svg>Show the file</button></div>
         <div class="code" hidden><pre tabindex="0"><code></code></pre></div><p class="example-then hint">Then try </p>`;
@@ -333,8 +341,12 @@ async function askToTryAgain(what) {
   failed(`The browser closed this page while it was ${what}, probably because it ran out of memory. ` +
     "Closing other tabs can help. This time the page will try to use less.");
   $("try-again").hidden = false;
-  await new Promise((resolve) => { $("try-again").onclick = resolve; });
-  $("try-again").hidden = true;
+  $("start-over").hidden = false;
+  await new Promise((resolve) => {
+    $("try-again").onclick = resolve;
+    $("start-over").onclick = () => forget().then(resolve);
+  });
+  $("try-again").hidden = $("start-over").hidden = true;
   animate();
   status("Getting ready…");
 }
@@ -470,7 +482,7 @@ async function main() {
   const worker = startWorker();
   if (!crossOriginIsolated && reloadForIsolation(await worker)) return; // before there is much to see
   const closed = await closedWhile();
-  if (!closed && kept.get("about") !== "skip" && !$("about").open) $("about").showModal();
+  if (!closed && kept.get("about") !== "skip" && !("shown" in $("about").dataset)) $("about").showModal();
   animate();
 
   const size = Number(kept.get("font"));
@@ -563,7 +575,9 @@ async function main() {
   term.onResize(({ cols, rows }) => pty?.resize(cols, rows));
   fit();
   startShell().catch(console.error);
-  await Promise.race([prompt, sleep(8000)]);
+  const said = []; // for once the loading message is gone
+  const [back] = await Promise.all([keep(vm, (...what) => said.push(what)), Promise.race([prompt, sleep(8000)])]);
+  if (back) said.push(["Your cluster is back. Its pods start again.", 4]);
 
   // The machine is up
   note("running the cluster");
@@ -575,7 +589,9 @@ async function main() {
   progress(1);
   loading?.stop();
   loading = null;
-  if (!pending) toast.timer = setTimeout(hideToast, 300);
+  if (said.length) toast(...said[0]);
+  else if (!pending) toast.timer = setTimeout(hideToast, 300);
+  said.push = (what) => toast(...what); // from now on, at once
   if (!covered()) focusTerminal();
 
   const arrow = (letter) => () => send((term.modes.applicationCursorKeysMode ? "\x1bO" : "\x1b[") + letter);

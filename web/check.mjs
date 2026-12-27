@@ -153,7 +153,7 @@ async function visit(size) {
   await until("into two", (n) => demo.vm.exec("tmux", ["list-panes"]).then((r) => r.stdout.trim().split("\n").length === n), 2);
   await terminal();
   await page.click("#pods");
-  await until("a command runs in one of them", shows, ["term", "RESTARTS"]);
+  await until("a command runs in one of them", shows, ["term", "1/1"]); // on a phone the titles can be out of view
   await page.click('[data-tmux="kill-server"]');
   await until("tmux ends", () => !document.documentElement.hasAttribute("data-tmux"));
   await page.evaluate(() => demo.term.input("exit\r"));
@@ -191,6 +191,34 @@ async function crash() {
   await first.page.reload();
   await first.until("an ordinary reload starts by itself", ready);
   await first.page.click("#about .dialog-close button");
+  await first.exec("kubectl apply -f page.yaml; kubectl rollout status deployment/page --timeout=30s");
+  const kept = (least) => first.page.evaluate((least) => new Promise((ok) => {
+    const open = indexedDB.open("k8s-in-a-tab", 1);
+    open.onsuccess = () => { const q = open.result.transaction("state").objectStore("state").get("cluster"); q.onsuccess = () => { open.result.close(); ok(q.result?.home.length >= least ? q.result.cluster.length + q.result.home.length : 0); }; };
+  }), least);
+  const until = async (least) => { for (let i = 0; i < 60; i++) { const n = await kept(least); if (n) return n; await new Promise((r) => setTimeout(r, 500)); } return 0; };
+  const size = await until(0);
+  first.report(size > 0 && size < 100_000, `the cluster is kept, in ${Math.round(size / 1024)} KiB`);
+  await first.exec("echo mine > ~/note; head -c 3000 /dev/urandom > ~/more");
+  first.report(await until(3000) > 0, "and so are files in the home folder");
+  const uid = "kubectl get deployment page -o 'jsonpath={.metadata.uid}'", before = await first.exec(uid);
+  await first.page.reload();
+  await first.until("and the page starts with it", ready);
+  await first.exec("kubectl rollout status deployment/page --timeout=30s");
+  const after = await first.exec(`${uid}; echo; cat ~/note; kubectl exec deploy/page -- wc -l /visits/starts; curl -s localhost:30081 | grep -c 'config map'`);
+  first.report(after === `${before}\nmine\n2 /visits/starts\n1`, `with its objects, volumes and files${after.startsWith(before) ? "" : ` (${before})`}: ${after.replaceAll("\n", ", ")}`);
+  const third = tools(await newPage());
+  await third.page.goto(url);
+  await third.until("another tab at the same time has a new one", ready);
+  third.report(!await third.exec("kubectl get deployments -o name"), "which is empty");
+  await third.page.close();
+  await first.page.click("#about .dialog-close button").catch(() => {});
+  await first.page.click("#about-open");
+  await first.page.click("#new-cluster");
+  await Promise.all([first.page.waitForNavigation(), first.page.click("#new-cluster")]);
+  await first.until("a new cluster can be asked for", ready);
+  first.report((await first.exec("kubectl get deployments 2>&1; ls ~/note 2>&1")).startsWith("No resources"), "and has nothing of the old one");
+  await first.page.click("#about .dialog-close button").catch(() => {});
   await first.page.click("#info");
   await first.until("the cluster says where it is", shows, ["term", "control plane is running at"]);
   await first.tab("events");

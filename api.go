@@ -93,6 +93,11 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	case "version":
 		send(w, 200, M{"major": "1", "minor": "34", "gitVersion": "v1.34.0+mini", "platform": "linux/arm64", "goVersion": "go", "compiler": "gc", "gitCommit": "", "gitTreeState": "clean", "buildDate": "2026-12-27T00:00:00Z"})
 		return
+	case "state":
+		if len(p) == 1 {
+			state(w, r)
+			return
+		}
 	case "stream":
 		if r.Method == "GET" && len(p) == 1 {
 			stream(w, r)

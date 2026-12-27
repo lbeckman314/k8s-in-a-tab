@@ -63,3 +63,22 @@ until [ "$(k get events -o 'jsonpath={.items[?(@.reason=="BackOff")].count}')" -
 is "an event that repeats is counted, not repeated" "$(k get events --no-headers --field-selector reason=BackOff | wc -l | tr -d ' ')" 1
 k delete pod loop --grace-period=0 --force >/dev/null 2>&1
 . test/access.sh
+
+# The whole cluster, saved and put back
+ADMIN=$(docker exec "$NAME" sed -n 's/.*{token: \([^}]*\)}.*/\1/p' /etc/mini/kubeconfig)
+state() { curl -skf -H "Authorization: Bearer $ADMIN" -X "$@" "https://$API/state"; }
+k apply -f - >/dev/null <<EOF
+{"apiVersion":"v1","kind":"PersistentVolumeClaim","metadata":{"name":"kept"},"spec":{"accessModes":["ReadWriteOnce"],"resources":{"requests":{"storage":"1Mi"}}}}
+{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"kept"},"spec":{"selector":{"matchLabels":{"app":"kept"}},"template":{"metadata":{"labels":{"app":"kept"}},
+  "spec":{"terminationGracePeriodSeconds":0,"volumes":[{"name":"v","persistentVolumeClaim":{"claimName":"kept"}}],"containers":[{"name":"c","image":"$IMAGE","command":["sh","-c","echo x >> /v/starts; sleep 1000"],"volumeMounts":[{"name":"v","mountPath":"/v"}]}]}}}}
+EOF
+k rollout status deploy/kept --timeout=30s >/dev/null
+k create job kept --image=$IMAGE -- true >/dev/null; k wait --for=condition=complete job/kept --timeout=30s >/dev/null
+POD=$(k get pods -l app=kept -o name) PV=$(k get pvc kept -o 'jsonpath={.spec.volumeName}'); state GET > "$T/state"
+k delete deploy/kept pvc/kept job/kept --timeout=30s >/dev/null 2>&1; k wait --for=delete "$POD" --timeout=30s >/dev/null 2>&1 || true
+n=0; until [ -z "$(k get pods -l app=kept -o name)$(k get pv "$PV" -o name 2>/dev/null)" ]; do n=$((n+1)); [ $n -lt 80 ] || break; sleep .2; done
+state POST -H 'Content-Type: application/gzip' --data-binary "@$T/state" >/dev/null
+k rollout status deploy/kept --timeout=30s >/dev/null; n=0
+until k exec deploy/kept -- true 2>/dev/null; do n=$((n+1)); [ $n -lt 80 ] || break; sleep .2; done
+is "a saved cluster comes back, with the same pod, its volume, and a job that is done" "$(k get pods -l app=kept -o name) $(k exec deploy/kept -- wc -l /v/starts) $(k get job kept -o 'jsonpath={.status.succeeded}') $(k get pods -l job-name=kept --no-headers | wc -l | tr -d ' ')" "$POD 2 /v/starts 1 1"
+is "and nothing but a saved cluster is taken" "$(api "$ADMIN" POST /state '{}')" 400

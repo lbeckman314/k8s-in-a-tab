@@ -157,7 +157,7 @@ export function setUpDiagram(view, { run, visible, toast, showTerminal }) {
         .then(() => toast(`worker-${n} is there. New pods can go to it.`, 4), (err) => toast(err.message)).finally(() => { more.disabled = false; });
     }
     const command = e.target.closest("[data-run]");
-    if (command) run(command.dataset.run);
+    if (command) run(command.dataset.run, "see" in command.dataset);
     const to = e.target.closest("[data-as]");
     if (!to) return;
     as = to.dataset.as;

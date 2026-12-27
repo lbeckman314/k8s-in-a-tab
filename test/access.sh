@@ -12,7 +12,7 @@ TOKEN=$(k create token ann -n dev)
 is "nobody gets nothing" "$(api '' GET $P/pods) $(api '' GET /healthz) $(api '' GET /apis)" "403 200 403"
 is "a wrong token is refused" "$(api wrong GET $P/pods) $(api "${TOKEN}x" GET $P/pods) $(api "$(echo "$TOKEN" | cut -d. -f1,2).AAAA" GET /healthz)" "401 401 401"
 is "a service account starts without rights" "$(api "$TOKEN" GET $P/pods) $(api "$TOKEN" GET /apis)" "403 200"
-is "the page's stream is for the administrator" "$(api "$TOKEN" GET /stream)" 403
+is "the page's stream, and the whole state, are for the administrator" "$(api "$TOKEN" GET /stream) $(api "$TOKEN" GET /state) $(api "$TOKEN" POST /state '{}')" "403 403 403"
 is "whoami" "$(k --token="$TOKEN" auth whoami -o 'jsonpath={.status.userInfo.username}' 2>/dev/null || true)" "system:serviceaccount:dev:ann"
 k create rolebinding ann-edits --clusterrole=edit --serviceaccount=dev:ann -n dev >/dev/null
 is "a role counts in its namespace only" "$(api "$TOKEN" GET $P/pods) $(api "$TOKEN" GET /api/v1/namespaces/other/pods) $(api "$TOKEN" GET /api/v1/pods) $(api "$TOKEN" GET /api/v1/nodes)" "200 403 403 403"

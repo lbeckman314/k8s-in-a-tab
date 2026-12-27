@@ -119,7 +119,8 @@ button:focus-visible, .icon-button:focus-visible, #splitter:focus-visible { outl
 #error { max-width: 34rem; }
 #error-text { margin: 0 0 .75rem; color: #ff8a80; }
 #try-again { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-#try-again[hidden] { display: none; }
+#try-again[hidden], #start-over[hidden] { display: none; }
+#start-over { color: var(--bar-fg); border-color: var(--bar-line); background: transparent; }
 
 /* The pill at the bottom of the terminal: it fills up as the machine loads, goes
    once it has started, and later has other short messages */
@@ -302,11 +303,11 @@ dialog details p { margin: .4rem 0; }
   #animation { inset: 0; height: 100%; }
   .commands {
     grid-area: commands; z-index: 3; justify-self: center; max-width: calc(100% - 1rem);
-    margin: .4rem .5rem .6rem; padding: .28rem; gap: .2rem; min-width: 0;
+    margin: .4rem .5rem .6rem; padding: .22rem; gap: .15rem; min-width: 0;
     overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
   }
   .commands::-webkit-scrollbar { display: none; }
-  .bar .commands button { flex: none; min-height: 2.75rem; padding: 0 .95rem; font-size: .95rem; }
+  .bar .commands button { flex: none; min-height: 2.05rem; padding: 0 .85rem; font-size: .9rem; }
   .bar .commands { overflow-x: auto; } @media (max-width: 400px) { .bar .commands button { padding: 0 .75rem; font-size: .88rem; } }
   :root[data-busy] #info { display: none; }
   /* Stop takes the place of Cluster info while a command runs */
@@ -378,13 +379,13 @@ dialog details { margin-top: 0; } #how > summary { margin-right: 2rem; font-size
 /* tmux' keys, while it has the terminal */
 #tmux-keys { display: none; }
 :root[data-tmux] #tmux-keys {
-  display: flex; overflow-x: auto; scrollbar-width: none; width: max-content; max-width: calc(100% - 1rem);
+  display: flex; overflow-x: auto; scrollbar-width: none; width: min(30rem, calc(100% - 1rem));
   position: absolute; z-index: 2; left: 0; right: 0; bottom: .5rem; margin: 0 auto;
 }
 #tmux-keys button, #k9s-keys button { flex: none; color: var(--bar-fg); font-size: .78rem; padding: .25rem .6rem; touch-action: manipulation; }
 @media (hover: hover) { #tmux-keys button:hover, #k9s-keys button:hover { background: var(--bar-hover); } }
-:root[data-tmux] #terminal { bottom: 3.4rem; }
-:root[data-tmux] #toast { bottom: 3.6rem; }
+:root[data-tmux] #terminal { bottom: 4rem; }
+:root[data-tmux] #toast { bottom: 4.3rem; }
 
 /* K9s */
 #k9s-view { background: var(--term); }
@@ -393,7 +394,11 @@ dialog details { margin-top: 0; } #how > summary { margin-right: 2rem; font-size
 #k9s-wait { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; padding: 1.5rem; text-align: center; color: var(--term-fg); background: var(--term); font-size: .9rem; }
 #k9s-wait[hidden], #k9s-wait [hidden] { display: none; } #k9s-wait p { margin: 0; }
 #k9s-wait .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-#k9s-keys { flex: none; align-self: center; display: flex; max-width: calc(100% - 1rem); margin: .3rem .5rem .55rem; overflow-x: auto; scrollbar-width: none; }
+/* Like a tab bar: every key in view, each with its name */
+:is(#tmux-keys, #k9s-keys) { border-radius: 1.4rem; }
+:is(#tmux-keys, #k9s-keys) button { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: .1rem; padding: .25rem 0; border-radius: 1.1rem; font-size: .68rem; line-height: 1.2; }
+:is(#tmux-keys, #k9s-keys) .icon { width: 1.2rem; height: 1.2rem; }
+#k9s-keys { flex: none; align-self: center; display: flex; width: min(30rem, calc(100% - 1rem)); margin: .3rem .5rem .55rem; overflow-x: auto; scrollbar-width: none; }
 .xterm-viewport { background: transparent !important; }
 
 /* The diagram */
@@ -422,6 +427,13 @@ dialog details { margin-top: 0; } #how > summary { margin-right: 2rem; font-size
 .map-empty { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--muted); font-size: .9rem; }
 .map-empty b { display: block; color: var(--fg); font-size: 1.1rem; } .map-empty p { margin: 0 0 .9rem; }
 .map-empty div { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+.chaos { --ring: color-mix(in srgb, var(--failing) 70%, transparent); }
+button.chaos, .map-empty button.chaos, #events-view .events .map-empty button.chaos { border-color: var(--ring); }
+button.chaos .icon, .map-empty button.chaos .icon, .chaos-title .icon { color: var(--failing); }
+button.start.chaos { background: color-mix(in srgb, var(--failing) 7%, transparent); }
+.map-empty .chaos-title { display: flex; align-items: center; justify-content: center; gap: .35rem; margin: 1.1rem 0 .6rem; font-size: .85rem; }
+.tag { display: inline-flex; align-items: center; gap: .2rem; padding: 0 .45rem; border: 1px solid var(--ring); border-radius: 999px; color: var(--failing); font-size: .72rem; font-weight: 500; vertical-align: .1em; }
+#examples-list .chaos .primary { background: transparent; border-color: var(--failing); color: var(--failing); }
 .map-empty .starters { max-width: 30rem; } #events-view li.map-empty { display: flex; min-height: 60vh; padding: 1rem .75rem; }
 .map-empty button, #events-view .events .map-empty button { display: inline-flex; align-items: center; width: auto; min-height: 2.5rem; padding: 0 1rem; border-width: 1px; border-radius: 999px; font-size: .875rem; gap: .4rem; } .map-empty button .icon { color: var(--link); }
 .apps { display: flex; flex-wrap: wrap; align-items: stretch; gap: .75rem; margin-bottom: .75rem; }
@@ -508,9 +520,9 @@ table { width: 100%; border-collapse: collapse; } th, td { text-align: left; pad
   .nodes-area { grid-template-columns: minmax(0, 1fr); } .tile { padding: .4rem .5rem; } .tile b { font-size: 1rem; }
   .segments button, .check { min-height: 2.25rem; } .d-actions button { min-height: 2.5rem; } .stepper button { min-width: 2.5rem; justify-content: center; } .chip { min-height: 2rem; }
   .details .icon-button { width: 2.75rem; height: 2.75rem; padding: 0; justify-content: center; }
-  :root[data-tmux] #tmux-keys { grid-area: keys; position: relative; bottom: auto; justify-self: center; width: auto; min-width: 0; margin: 0 .5rem .6rem; } :root[data-tmux]:not([data-view="terminal"]) #tmux-keys { visibility: hidden; }
+  :root[data-tmux] #tmux-keys { grid-area: keys; position: relative; bottom: auto; justify-self: center; min-width: 0; margin: 0 .5rem .6rem; } :root[data-tmux]:not([data-view="terminal"]) #tmux-keys { visibility: hidden; }
   :root[data-tmux] #terminal { bottom: auto; } :root[data-tmux][data-typing] #tmux-keys { display: none; }
-  #tmux-keys button, #k9s-keys button { min-height: 2.5rem; padding: 0 .8rem; }
+  #tmux-keys button, #k9s-keys button { min-height: 2.6rem; }
   :root[data-typing] #side { margin-top: env(safe-area-inset-top); } :root[data-typing]:not([data-view="terminal"]) #keys { display: none; }
   :root:not([data-view="terminal"]) #toast { bottom: calc(4.4rem + env(safe-area-inset-bottom)); }
   .app { padding: .9rem .5rem; } .row { gap: .5rem .6rem; } button.node { padding: .3rem .5rem .3rem .35rem; font-size: .8rem; gap: .4rem; } .node .hept { width: 1.8rem; height: 1.8rem; }

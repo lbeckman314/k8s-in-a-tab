@@ -4,7 +4,7 @@ import { eventTime, times } from "./details.js";
 import { starters } from "./examples.js";
 
 export function setUpEvents(view, { visible, open, toast, run }) {
-  view.innerHTML = `<div class="tool-row"><p class="hint">What the cluster did, latest first. Click one for what it is about.</p><label class="check"><input type="checkbox"> Problems only</label></div><ul class="events"></ul>`;
+  view.innerHTML = `<div class="tool-row"><span class="node-line"></span><label class="check"><input type="checkbox"> Problems only</label></div><ul class="events"></ul>`;
   const list = view.querySelector("ul"), only = view.querySelector("input"), badges = document.querySelectorAll("[data-warnings]");
   let seen = 0; // when they were last looked at
   function draw() {
@@ -27,7 +27,7 @@ export function setUpEvents(view, { visible, open, toast, run }) {
   list.onclick = (e) => {
     const el = e.target.closest("button");
     if (!el) return;
-    if (el.dataset.run) return run(el.dataset.run);
+    if (el.dataset.run) return run(el.dataset.run, "see" in el.dataset);
     const x = find(el.dataset.kind, el.dataset.ns, el.dataset.name);
     if (x) open(x.uid);
     else toast(`${el.dataset.kind} ${el.dataset.name} is gone from the cluster.`);

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>k8s-in-a-tab</title>
+  <title>k8s in a tab</title>
   <meta name="description" content="A small Kubernetes cluster that runs in this browser tab, with kubectl, K9s and a live diagram.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="xterm/xterm.css">
@@ -33,7 +33,7 @@
             <div class="map-row">
               <div><b>You</b><span>kubectl, K9s and tmux in the terminal, and this page's diagram</span></div>
               <i>ask</i>
-              <div class="map-self"><b>k8s-in-a-tab</b><span>API server, controllers, kubelet and DNS, in one 9 MB program</span></div>
+              <div class="map-self"><b>k8s in a tab</b><span>API server, controllers, kubelet and DNS, in one 9 MB program</span></div>
               <i>runs</i>
               <div><b>Pods</b><span>Processes in real Linux containers, with addresses of their own</span></div>
             </div>
@@ -48,7 +48,7 @@
           <svg class="icon" aria-hidden="true"><use href="icons.svg#player-play"/></svg>
           <span><b>Start web servers</b><span class="hint">Three pods behind one address. Watch them in the diagram.</span></span>
         </button>
-        <button type="button" class="start" data-cmd="kubectl apply -f broken.yaml">
+        <button type="button" class="start chaos" data-cmd="kubectl apply -f broken.yaml">
           <svg class="icon" aria-hidden="true"><use href="icons.svg#bug"/></svg>
           <span><b>Break something</b><span class="hint">Two pods that fail. Click one to find out why.</span></span>
         </button>
@@ -66,7 +66,8 @@
       <div class="notice" role="note" aria-labelledby="notice-title">
         <p id="notice-title" class="notice-title"><svg class="icon" aria-hidden="true"><use href="icons.svg#message-report"/></svg> Important</p>
         <p><b>There is no network outside of this tab,</b> so images can't be downloaded. The cluster has one: <code>busybox:1.38.0</code>.</p>
-        <p><b>Reloading starts a new cluster.</b> Nothing you make here is kept.</p>
+        <p><b>Your cluster is kept in this browser,</b> its secrets too, and comes back after a reload, when its pods start again. The terminal starts afresh.
+          <button type="button" class="link" id="new-cluster">Start a new cluster</button></p>
       </div>
       <p class="about-foot hint"><span id="versions"></span>
         <span class="source"><a href="https://github.com/lbeckman314/k8s-in-a-tab" target="_blank" rel="noopener" aria-label="Source on GitHub" title="Source on GitHub"><svg class="icon" aria-hidden="true"><use href="icons.svg#brand-github"/></svg></a>
@@ -77,7 +78,7 @@
   </dialog>
   <script>
     try { // not on a first visit, which main.js reloads, nor after a crash, which it asks about first
-      if (crossOriginIsolated && localStorage.getItem("k8s-in-a-tab-about") !== "skip" && !Object.keys(localStorage).some((k) => k.startsWith("k8s-in-a-tab-doing-"))) document.getElementById("about").showModal();
+      if (crossOriginIsolated && localStorage.getItem("k8s-in-a-tab-about") !== "skip" && !Object.keys(localStorage).some((k) => k.startsWith("k8s-in-a-tab-doing-"))) document.getElementById("about").showModal(), document.getElementById("about").dataset.shown = "";
     } catch {}
     document.getElementById("about").addEventListener("click", (e) => { globalThis.early ??= e.target.closest("[data-cmd], [data-show], #more-examples"); }, { once: true });
   </script>
@@ -103,7 +104,7 @@
   <main class="panes" id="panes">
     <section class="term-box" aria-label="Terminal">
       <header class="bar">
-        <h1>k8s-in-a-tab <span class="demo">demo</span> <span class="wave" aria-hidden="true">🌊</span></h1>
+        <h1>k8s <span class="demo">in a tab</span> <span class="wave" aria-hidden="true">🌊</span></h1>
         <div class="actions commands">
           <button id="examples-open" class="primary" type="button" title="Things to run, and their code">
             <svg class="icon" aria-hidden="true"><use href="icons.svg#apps"/></svg><span class="label">Examples</span></button>
@@ -130,18 +131,19 @@
         <div id="error" role="alert" hidden>
           <p id="error-text"></p>
           <button id="try-again" class="primary" type="button" hidden>Try again</button>
+          <button id="start-over" type="button" hidden>Start with a new cluster</button>
         </div>
       </div>
 
       <div id="tmux-keys" role="toolbar" aria-label="tmux">
-        <button type="button" data-tmux="split-window -h"><svg class="icon" aria-hidden="true"><use href="icons.svg#layout-columns"/></svg>Split right</button>
-        <button type="button" data-tmux="split-window -v"><svg class="icon" aria-hidden="true"><use href="icons.svg#layout-rows"/></svg>Split down</button>
-        <button type="button" data-tmux="select-pane -t :.+">Next pane</button>
-        <button type="button" data-tmux="resize-pane -Z">Zoom</button>
-        <button type="button" data-tmux="new-window">New window</button>
-        <button type="button" data-tmux="next-window">Next window</button>
-        <button type="button" data-tmux="kill-pane">Close pane</button>
-        <button type="button" data-tmux="kill-server">End tmux</button>
+        <button type="button" data-tmux="split-window -h" title="Split right" aria-label="Split right"><svg class="icon" aria-hidden="true"><use href="icons.svg#layout-columns"/></svg><span>Right</span></button>
+        <button type="button" data-tmux="split-window -v" title="Split down" aria-label="Split down"><svg class="icon" aria-hidden="true"><use href="icons.svg#layout-rows"/></svg><span>Down</span></button>
+        <button type="button" data-tmux="select-pane -t :.+" title="Next pane" aria-label="Next pane"><svg class="icon" aria-hidden="true"><use href="icons.svg#switch-horizontal"/></svg><span>Next</span></button>
+        <button type="button" data-tmux="resize-pane -Z" title="Zoom this pane, or back" aria-label="Zoom this pane, or back"><svg class="icon" aria-hidden="true"><use href="icons.svg#maximize"/></svg><span>Zoom</span></button>
+        <button type="button" data-tmux="new-window" title="New window" aria-label="New window"><svg class="icon" aria-hidden="true"><use href="icons.svg#square-plus"/></svg><span>New</span></button>
+        <button type="button" data-tmux="next-window" title="Next window" aria-label="Next window"><svg class="icon" aria-hidden="true"><use href="icons.svg#versions"/></svg><span>Switch</span></button>
+        <button type="button" data-tmux="kill-pane" title="Close this pane" aria-label="Close this pane"><svg class="icon" aria-hidden="true"><use href="icons.svg#square-x"/></svg><span>Close</span></button>
+        <button type="button" data-tmux="kill-server" title="End tmux" aria-label="End tmux"><svg class="icon" aria-hidden="true"><use href="icons.svg#logout"/></svg><span>End</span></button>
       </div>
       <!-- the keys that a touch screen's keyboard doesn't have -->
       <div id="keys" role="toolbar" aria-label="Terminal keys">
@@ -182,14 +184,14 @@
           <div id="k9s-wait"><p>K9s starts once the machine is ready.</p><button type="button" class="primary" hidden>Start K9s</button></div>
         </div>
         <div id="k9s-keys" role="toolbar" aria-label="K9s">
-          <button type="button" data-keys="&#27;">Back</button>
-          <button type="button" data-keys="&#13;">Open</button>
-          <button type="button" data-keys="l">Logs</button>
-          <button type="button" data-keys="d">Describe</button>
-          <button type="button" data-keys="y">YAML</button>
-          <button type="button" data-keys="s">Shell</button>
-          <button type="button" data-keys=":" data-type>Command</button>
-          <button type="button" data-keys="?">Help</button>
+          <button type="button" data-keys="&#27;" title="Back (Esc)" aria-label="Back (Esc)"><svg class="icon" aria-hidden="true"><use href="icons.svg#arrow-left"/></svg><span>Back</span></button>
+          <button type="button" data-keys="&#13;" title="Open what is selected (Enter)" aria-label="Open what is selected (Enter)"><svg class="icon" aria-hidden="true"><use href="icons.svg#corner-down-left"/></svg><span>Open</span></button>
+          <button type="button" data-keys="l" title="Logs (l)" aria-label="Logs (l)"><svg class="icon" aria-hidden="true"><use href="icons.svg#logs"/></svg><span>Logs</span></button>
+          <button type="button" data-keys="d" title="Describe (d)" aria-label="Describe (d)"><svg class="icon" aria-hidden="true"><use href="icons.svg#file-description"/></svg><span>Describe</span></button>
+          <button type="button" data-keys="y" title="YAML (y)" aria-label="YAML (y)"><svg class="icon" aria-hidden="true"><use href="icons.svg#code"/></svg><span>YAML</span></button>
+          <button type="button" data-keys="s" title="Shell in the pod (s)" aria-label="Shell in the pod (s)"><svg class="icon" aria-hidden="true"><use href="icons.svg#terminal-2"/></svg><span>Shell</span></button>
+          <button type="button" data-keys=":" data-type title="Go to a kind of resource, such as :nodes" aria-label="Go to a kind of resource, such as :nodes"><svg class="icon" aria-hidden="true"><use href="icons.svg#list-search"/></svg><span>Go to</span></button>
+          <button type="button" data-keys="?" title="All keys (?)" aria-label="All keys (?)"><svg class="icon" aria-hidden="true"><use href="icons.svg#help"/></svg><span>Help</span></button>
         </div>
       </div>
       <div id="metrics-view" class="view" role="tabpanel" aria-labelledby="tab-metrics" hidden></div>
