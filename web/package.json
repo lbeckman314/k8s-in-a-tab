@@ -2,7 +2,9 @@
   "name": "k8s-in-a-tab-page",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24.20" },
+  "engines": {
+    "node": ">=24.20"
+  },
   "scripts": {
     "build": "node build.mjs",
     "check": "node check.mjs",
@@ -16,6 +18,7 @@
     "unkernel": "0.3.0-261211-8c60aa6"
   },
   "devDependencies": {
+    "@tabler/icons": "3.60.0",
     "playwright-core": "1.56.1"
   }
 }

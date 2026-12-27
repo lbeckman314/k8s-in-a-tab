@@ -24,6 +24,14 @@ func (r *Res) apiVersion() string {
 	return r.Group + "/" + r.Version
 }
 
+// path is where the API serves the resource, without a namespace.
+func (r *Res) path() string {
+	if r.Group == "" {
+		return "/api/" + r.Version + "|" + r.Plural
+	}
+	return "/apis/" + r.apiVersion() + "|" + r.Plural
+}
+
 var resources []*Res
 
 func init() {

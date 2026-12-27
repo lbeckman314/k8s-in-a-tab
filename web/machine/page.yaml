@@ -1,0 +1,54 @@
+# A page kept in a config map, and a volume that outlives the pod:
+#   kubectl apply -f page.yaml
+#   curl localhost:30081
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: page
+data:
+  index.html: |
+    This page is in a config map. Change it with
+    kubectl edit configmap page, then restart the deployment.
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: visits
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 10Mi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: page
+spec:
+  selector:
+    matchLabels: {app: page}
+  template:
+    metadata:
+      labels: {app: page}
+    spec:
+      containers:
+      - name: page
+        image: busybox:1.38.0
+        command: [sh, -c, 'date >> /visits/starts; exec httpd -f -p 8080 -h /www']
+        ports: [{name: http, containerPort: 8080}]
+        volumeMounts:
+        - {name: page, mountPath: /www}
+        - {name: visits, mountPath: /visits}
+      volumes:
+      - name: page
+        configMap: {name: page}
+      - name: visits
+        persistentVolumeClaim: {claimName: visits}
+      terminationGracePeriodSeconds: 1
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: page
+spec:
+  type: NodePort
+  selector: {app: page}
+  ports: [{port: 80, targetPort: http, nodePort: 30081}]

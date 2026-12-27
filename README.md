@@ -5,8 +5,13 @@ controllers, the kubelet, the container runtime, the network and DNS. It is mean
 enough for Linux running in a web page, compiled to WebAssembly by
 [unkernel](https://www.npmjs.com/package/unkernel).
 
-[Its web page](https://lbeckman314.github.io/k8s-in-a-tab/) starts a cluster in a browser tab, with `kubectl` and [K9s](https://k9scli.io) in a
-terminal: a download of about 10 MB, and about 60 MB more when K9s opens.
+[Its web page](https://lbeckman314.github.io/k8s-in-a-tab/) starts a cluster in a browser tab, a download of about 11 MB, with
+
+- a terminal with `kubectl`, and [tmux](https://github.com/tmux/tmux) to split it,
+- a live diagram of what is in the cluster. Click anything in it for its state, logs, events and YAML, to
+  scale or delete it, or to find out why it fails,
+- [K9s](https://k9scli.io), about 60 MB more when it first opens,
+- charts of what the machine and the pods use, and the cluster's events.
 
 > [!WARNING]
 > This is an early prototype. It checks who asks and what they may do, but nobody has audited that,
@@ -53,12 +58,14 @@ node build.mjs && node site.mjs && node serve.mjs   # then open http://localhost
 - Access control: a token for the administrator, made anew at each start, and signed ones for
   service accounts and their pods; roles and bindings on every request; `kubectl auth can-i`,
   `kubectl auth whoami` and `--as`.
+- `kubectl top`, from the containers' control groups (`metrics.k8s.io`).
 - Runs [TESK](https://github.com/elixir-cloud-aai/TESK), and [K9s](https://k9scli.io).
 
 ## What it doesn't do yet
 
 | | |
 | --- | --- |
+| Prometheus and Grafana | Not included: they need several hundred MB of memory, more than the page's machine has |
 | Client certificates, audit logs, admission policies | No |
 | Saved state | Objects are kept in memory, and gone after a restart |
 | Images | Read from archives (`docker save`), not from registries |
@@ -105,8 +112,10 @@ Tabernetes. (From its documentation, in December 2026.)
 ## The code
 
 `api.go` and `store.go` are the API server, `auth.go` its access control, `controllers.go` the controllers, `kubelet.go`,
-`container.go` and `image.go` run pods, `net.go` is the network and DNS. `schema.txt` holds the
+`container.go` and `image.go` run pods, `net.go` is the network and DNS, `metrics.go` measures what pods use, and tells the page of every change. `schema.txt` holds the
 fields of Kubernetes' protobuf messages, and `tools/schema.py` writes it. In the code, the
-program is called "mini". `web/` is the page: `build.mjs` makes its machine, `site.mjs` the site.
+program is called "mini". `web/` is the page: `build.mjs` makes its machine, `site.mjs` the site. Much of
+the page's layout comes from the browser demo of [nf-ga4gh](https://github.com/nextflow-io/nf-ga4gh) (Apache License 2.0),
+and its icons from [Tabler](https://tabler.io/icons) (MIT).
 
 Licensed under the [Apache License 2.0](LICENSE). Not affiliated with the Kubernetes project.

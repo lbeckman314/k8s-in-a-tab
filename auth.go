@@ -550,7 +550,7 @@ func defaultRoles() {
 	role("system:aggregate-to-view", to("view", "edit", "admin"), "", append(sets(read),
 		rule(read, "", "bindings events limitranges namespaces namespaces/status persistentvolumeclaims/status pods/log pods/status replicationcontrollers/status resourcequotas resourcequotas/status services/status"),
 		rule(read, "apps", "daemonsets/status deployments/status replicasets/status statefulsets/status"), rule(read, "batch", "cronjobs/status jobs/status"),
-		rule(read, "discovery.k8s.io", "endpointslices"), rule(read, "events.k8s.io", "events"))...)
+		rule(read, "discovery.k8s.io", "endpointslices"), rule(read, metricsGroup, "pods nodes"), rule(read, "events.k8s.io", "events"))...)
 	role("system:aggregate-to-edit", to("edit", "admin"), "", append(sets(write), rule(all, "", "secrets"), rule("get create", "", "pods/exec pods/attach pods/portforward"),
 		rule("create", "", "pods/eviction serviceaccounts/token"), rule("impersonate", "", "serviceaccounts"), rule("create patch update", "", "events"), rule(all, "coordination.k8s.io", "leases"))...)
 	role("system:aggregate-to-admin", to("admin"), "", rule(all, rbacGroup, "roles rolebindings"), rule("create", "authorization.k8s.io", "localsubjectaccessreviews"))

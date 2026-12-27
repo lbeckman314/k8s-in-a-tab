@@ -780,6 +780,7 @@ func (r *running) container(c M, vols map[string]string, policy string, up, quit
 		if time.Since(began) > time.Minute {
 			wait = time.Second
 		}
+		record(r.p, "Pod", "Warning", "BackOff", "Back-off restarting failed container "+nm+" in pod "+name(r.p))
 		put(M{"waiting": M{"reason": "CrashLoopBackOff", "message": fmt.Sprintf("back-off %s restarting failed container", wait)}}, false, n+1, last)
 		select {
 		case <-time.After(wait):

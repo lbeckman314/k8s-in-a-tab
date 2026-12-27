@@ -31,8 +31,14 @@ is "a node port answers" "$(docker exec "$NAME" wget -qO- http://127.0.0.1:30080
 is "exec works" "$(k exec deploy/web -c web -- cat /data/sub/x)" prepared
 if docker exec "$NAME" test -f /sys/fs/cgroup/cgroup.controllers; then # web.yaml limits it to 32 MiB
   is "a memory limit is set" "$(docker exec "$NAME" sh -c 'cat /sys/fs/cgroup/mini/*/web/memory.max' | sort -u)" 33554432
-else echo "skip   a memory limit is set: needs cgroups v2"; fi
+  n=0; until k top pods 2>/dev/null | grep -q '^web-'; do n=$((n+1)); [ $n -lt 50 ] || break; sleep .2; done
+  is "kubectl top shows what pods and the node use" "$(k top pods --no-headers | grep -cE '^web-.* [0-9]+m +[1-9][0-9]*Mi|^web-.* [0-9]+m +0Mi') $(k top nodes --no-headers | grep -cE ' [1-9][0-9]*Mi ')" "$(k get pods -l app=web --no-headers | wc -l | tr -d ' ') 1"
+else echo "skip   a memory limit is set, and kubectl top: need cgroups v2"; fi
 k delete -f - --timeout=30s < test/web.yaml >/dev/null
 k wait --for=delete pod -l app=web --timeout=45s >/dev/null
 is "deleting cleans up" "$(k get pods -l app=web -o name)" ""
+k run loop --image=$IMAGE -- false >/dev/null; n=0
+until [ "$(k get events -o 'jsonpath={.items[?(@.reason=="BackOff")].count}')" -ge 2 ] 2>/dev/null; do n=$((n+1)); [ $n -lt 80 ] || break; sleep .2; done
+is "an event that repeats is counted, not repeated" "$(k get events --no-headers --field-selector reason=BackOff | wc -l | tr -d ' ')" 1
+k delete pod loop --grace-period=0 --force >/dev/null 2>&1
 . test/access.sh

@@ -20,10 +20,15 @@ await patchUnkernel();
 for (const [from, to] of [["xterm/lib/xterm.mjs", "xterm.mjs"], ["xterm/css/xterm.css", "xterm.css"], ["addon-fit/lib/addon-fit.mjs", "addon-fit.mjs"]])
   await cp(join(mods, "@xterm", from), join(site, "xterm", to));
 await cp(join(mods, "fzstd/esm/index.mjs"), join(site, "fzstd.mjs"));
+await mkdir(join(site, "examples")); // for the Examples menu, as they are in the machine
+const { EXAMPLES } = await import("./page/examples.js");
+for (const { file } of EXAMPLES) await cp(join(here, "machine", file), join(site, "examples", file));
+await writeIcons();
 
 const info = JSON.parse(await readFile(join(out, "machine.json"), "utf8"));
 // The names have a hash of what is in the files: a browser that has kept some
 // of them from an older machine can't mix them with this one's.
+info.versions.unkernel = JSON.parse(await readFile(join(mods, "unkernel/package.json"), "utf8")).version;
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex").slice(0, 10);
 info.disk = `root.${info.distroSha256.slice(0, 10)}.erofs`;
 await cp(join(out, "root.erofs"), join(site, info.disk));
@@ -46,6 +51,23 @@ info.snapshotParts = await Promise.all(cuts.map(async (offset, i) => {
 info.compressedBytes = info.snapshotParts.reduce((sum, part) => sum + part.size, 0);
 await writeFile(join(site, "machine.json"), JSON.stringify(info, null, 2) + "\n");
 console.log(`site in ${site}: the machine is a download of ${(info.compressedBytes / 2 ** 20).toFixed(1)} MiB`);
+
+// The page's icons, from Tabler (MIT): one sprite, used with <svg><use href="icons.svg#sun"/></svg>
+async function writeIcons() {
+  const tabler = join(mods, "@tabler/icons");
+  const names = ["apps", "bolt", "bug", "chart-line", "file-code", "info-circle", "layout-columns", "layout-rows", "layout-sidebar-right-collapse",
+    "layout-sidebar-right-expand", "list-details", "message-report", "minus", "moon", "player-pause", "player-play", "player-stop", "plus", "refresh",
+    "server-2", "sitemap", "steering-wheel", "sun", "terminal-2", "text-decrease", "text-increase", "trash", "world", "x"];
+  const strokes = `fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`;
+  const symbols = await Promise.all(names.map(async (name) => {
+    const svg = await readFile(join(tabler, "icons/outline", `${name}.svg`), "utf8");
+    const inner = svg.replace(/^[\s\S]*?<path stroke="none"[^>]*\/>/, "").replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "").trim();
+    return `<symbol id="${name}" viewBox="0 0 24 24" ${strokes}>${inner}</symbol>`;
+  }));
+  const { version } = JSON.parse(await readFile(join(tabler, "package.json"), "utf8"));
+  const license = (await readFile(join(tabler, "LICENSE"), "utf8")).replaceAll("--", "- -").trim();
+  await writeFile(join(site, "icons.svg"), `<svg xmlns="http://www.w3.org/2000/svg">\n<!-- Tabler Icons ${version}, https://tabler.io/icons\n\n${license}\n-->\n${symbols.join("\n")}\n</svg>\n`);
+}
 
 // unkernel restores a snapshot from one buffer as big as the machine's memory,
 // next to the memory itself: twice over is more than a phone gives a page.

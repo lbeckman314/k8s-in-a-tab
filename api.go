@@ -93,6 +93,11 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	case "version":
 		send(w, 200, M{"major": "1", "minor": "34", "gitVersion": "v1.34.0+mini", "platform": "linux/arm64", "goVersion": "go", "compiler": "gc", "gitCommit": "", "gitTreeState": "clean", "buildDate": "2026-12-27T00:00:00Z"})
 		return
+	case "stream":
+		if r.Method == "GET" && len(p) == 1 {
+			stream(w, r)
+			return
+		}
 	case "openapi":
 		openapi(w, p)
 		return
@@ -122,6 +127,8 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			v := M{"groupVersion": g + "/v1", "version": "v1"}
 			gs = append(gs, M{"name": g, "versions": A{v}, "preferredVersion": v})
 		}
+		mv := M{"groupVersion": metricsGroup + "/v1beta1", "version": "v1beta1"}
+		gs = append(gs, M{"name": metricsGroup, "versions": A{mv}, "preferredVersion": mv})
 		st.RUnlock()
 		if len(p) == 1 {
 			send(w, 200, M{"kind": "APIGroupList", "apiVersion": "v1", "groups": gs})
@@ -175,6 +182,9 @@ func discovery(w http.ResponseWriter, g, v string) {
 			rs = append(rs, M{"name": x.Plural + "/" + s, "singularName": "", "namespaced": x.Namespaced, "kind": x.Kind, "verbs": sv})
 		}
 	}
+	if g == metricsGroup && v == "v1beta1" {
+		rs = metricsDiscovery()
+	}
 	for _, k := range reviewKinds[g] {
 		rs = append(rs, M{"name": strings.ToLower(k) + "s", "singularName": strings.ToLower(k), "namespaced": strings.HasPrefix(k, "Local"), "kind": k, "verbs": A{"create"}})
 	}
@@ -225,6 +235,10 @@ func serve(w http.ResponseWriter, r *http.Request, g, v string, p []string) {
 	}
 	if reviewKinds[g] != nil {
 		reviews(w, r, g, n, p[0])
+		return
+	}
+	if g == metricsGroup && v == "v1beta1" {
+		metricsAPI(w, r, n, p)
 		return
 	}
 	rs := findRes(g, v, p[0])

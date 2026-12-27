@@ -135,6 +135,18 @@ func record(o M, kind, typ, reason, msg string) {
 	if n == "" {
 		n = "default"
 	}
+	for _, e := range st.list(res("events"), n) {
+		if about := obj(e, "involvedObject"); str(about, "uid") == uid(o) && str(e, "reason") == reason && str(e, "message") == msg {
+			st.update(res("events"), n, name(e), func(e M) (M, error) { // once more
+				e["count"], e["lastTimestamp"] = numOr(e, 1, "count")+1, stamp()
+				return e, nil
+			})
+			return
+		}
+		if t, err := time.Parse(time.RFC3339, str(e, "lastTimestamp")); err == nil && time.Since(t) > time.Hour {
+			st.delete(res("events"), n, name(e), 0)
+		}
+	}
 	st.create(res("events"), M{"apiVersion": "v1", "kind": "Event", "metadata": M{"name": name(o) + "." + rnd(12), "namespace": n}, "type": typ, "reason": reason, "message": msg,
 		"involvedObject": M{"kind": kind, "namespace": ns(o), "name": name(o), "uid": uid(o), "apiVersion": or(str(o, "apiVersion"), "v1")}, "firstTimestamp": stamp(), "lastTimestamp": stamp(), "count": 1, "source": M{"component": "mini"}})
 }

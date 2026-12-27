@@ -1,5 +1,5 @@
-// Tries the built page in a browser: a cluster starts, runs pods, K9s opens, and
-// both themes show every button. Run site.mjs first.
+// Tries the built page in a browser, as a visitor would, on a desktop's and a phone's
+// screen. Run site.mjs first.
 //
 //   node check.mjs [--browser FILE]      (else the installed Chrome)
 import { spawn } from "node:child_process";
@@ -8,66 +8,172 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright-core";
 
-const { values: args } = parseArgs({ options: { browser: { type: "string" }, port: { type: "string", default: "8099" } } });
+const { values: args } = parseArgs({ options: { browser: { type: "string" }, port: { type: "string", default: "8098" } } });
 // without the isolation headers, as on GitHub Pages
 const server = spawn(process.execPath, [join(import.meta.dirname, "serve.mjs"), "--plain", "--port", args.port], { stdio: ["ignore", "pipe", "inherit"] });
 await once(server.stdout, "data");
 const browser = await chromium.launch(args.browser ? { executablePath: args.browser } : { channel: "chrome" });
+const url = `http://localhost:${args.port}/`;
 let failed = false;
-const report = (ok, what) => { console.log(ok ? "ok    " : "FAILED", what); failed ||= !ok; };
 const SIZES = { desktop: { width: 1360, height: 820 }, phone: { width: 390, height: 664, touch: true } };
 
-async function check(size, { touch, ...viewport }) {
-  const page = await (await browser.newContext({ viewport, isMobile: !!touch, hasTouch: !!touch })).newPage();
-  page.on("pageerror", (err) => report(false, `${size}: ${err.message}`));
-  const until = async (what, fn, arg) => {
-    const start = Date.now(), ok = await page.waitForFunction(fn, arg, { timeout: 60_000 }).then(() => true, () => false);
-    report(ok, `${size}: ${what}, in ${((Date.now() - start) / 1000).toFixed(1)} s`);
-    if (!ok) throw new Error(`${size}: ${what}`);
+async function open(size) {
+  const { touch, ...viewport } = SIZES[size], phone = !!touch;
+  const context = await browser.newContext({ viewport, isMobile: phone, hasTouch: phone });
+  const report = (ok, what) => { console.log(ok ? "ok    " : "FAILED", `${size}: ${what}`); failed ||= !ok; };
+  const newPage = async () => {
+    const page = await context.newPage();
+    page.on("pageerror", (err) => report(false, err.message));
+    return page;
   };
-  const run = (label) => page.click(`#commands button:has-text("${label}")`);
-  const shows = (text) => {
-    const { term } = globalThis.demo, b = term.buffer.active;
-    return Array.from({ length: term.rows }, (_, i) => b.getLine(b.viewportY + i)?.translateToString(true)).join("\n").includes(text);
+  const tools = (page) => {
+    const until = async (what, fn, arg, timeout = 45_000) => {
+      const start = Date.now(), ok = await page.waitForFunction(fn, arg, { timeout }).then(() => true, () => false);
+      report(ok, `${what}, in ${((Date.now() - start) / 1000).toFixed(1)} s`);
+      if (!ok) {
+        console.log(await page.evaluate(() => [document.getElementById("toast-text")?.innerText, document.getElementById("error-text")?.innerText].join(" | ")));
+        throw new Error(`${size}: ${what}`);
+      }
+    };
+    const tab = (view) => page.click(phone ? `#views [data-view=${view}]` : `#tab-${view}`);
+    const exec = (line) => page.evaluate((line) => demo.vm.exec("sh", ["-c", line]).then((r) => (r.stdout + r.stderr).trim()), line);
+    return { page, phone, until, tab, exec, report };
   };
-  const pods = ([state, n]) => document.querySelectorAll(`.pod[data-state="${state}"]`).length === n;
+  return { newPage, tools, report };
+}
+const shows = ([which, text]) => {
+  const t = globalThis.demo?.[which], b = t?.buffer.active;
+  return !!t && Array.from({ length: t.rows }, (_, i) => b.getLine(b.viewportY + i)?.translateToString(true)).join("\n").includes(text);
+};
+const pods = ([state, n]) => document.querySelectorAll(`.apps .pod .hept[data-state="${state}"]`).length === n;
+const ready = () => !!globalThis.demo && document.getElementById("loading").hidden;
 
-  await page.goto(`http://localhost:${args.port}/`);
-  await until("the cluster is ready", () => document.documentElement.classList.contains("ready"));
-  await run("Start three");
-  await until("three pods are ready", pods, ["ready", 3]);
-  await run("Ask one");
-  await until("one answers", shows, "Hello from web-");
-  await run("Run a job");
-  await until("a job is done", pods, ["done", 6]);
+async function visit(size) {
+  const { newPage, tools } = await open(size), { page, phone, until, tab, exec, report } = tools(await newPage());
+  const terminal = () => (phone ? tab("terminal") : null);
+  // what doesn't fit the screen
+  const fits = async (what) => {
+    const wrong = await page.evaluate(() => {
+      const found = document.documentElement.scrollWidth > innerWidth ? ["the page scrolls sideways"] : [];
+      for (const el of document.querySelectorAll(".tools button, .pane-tab, #views button, #side .view:not([hidden]), .details:not([hidden])")) {
+        const { left, top, right, bottom, width } = el.getBoundingClientRect();
+        if (width && (left < -1 || top < -1 || right > innerWidth + 1 || bottom > innerHeight + 1)) found.push(`${el.id || el.className || el.textContent.trim()} is outside`);
+      }
+      for (const el of document.querySelectorAll("#side .view:not([hidden])")) if (el.scrollWidth > el.clientWidth + 1) found.push(`${el.id} scrolls sideways`);
+      return found.join(", ");
+    });
+    report(!wrong, `the screen has room for ${what}${wrong && `: ${wrong}`}`);
+  };
+
+  // the guide, and a command chosen before the cluster is there
+  await page.goto(url);
+  await until("the guide opens", () => document.getElementById("about").open);
+  await page.click('#about [data-cmd="kubectl apply -f web.yaml"]');
+  await until("the cluster is ready", ready);
+  await tab("diagram");
+  await until("three pods are in the diagram", pods, ["ready", 3]);
+  await fits("the diagram");
+
+  // a click on a resource opens it there, and not in the terminal
+  await page.click(".apps .pod");
+  await until("a click on a pod shows its details", () => /Running/.test(document.querySelector(".details .d-title").innerText) && document.querySelector(".details").offsetHeight > 200);
+  await fits("the details");
+  await page.click('.details .chip:has-text("svc")');
+  await page.click('.details [data-do="ask"]');
+  await until("a service answers from its details", () => /Hello from web-/.test(document.querySelector(".answers")?.innerText));
+  await page.click('.details [data-do="close"]');
+  await page.click('.apps .node[title^="Deployment web"]');
+  await page.click('.details [data-do="more"]');
+  await until("a deployment scales up", () => /4 of 4 ready/.test(document.querySelector(".details .d-title").innerText));
+  await page.click('.details [data-do="close"]');
+  report(!(await page.evaluate(shows, ["term", "describe"])), "none of it is in the terminal");
+
+  // what goes wrong is explained
+  await exec("kubectl apply -f broken.yaml");
+  await until("pods that fail show it", pods, ["failing", 2]);
+  await page.click('.pod[title*="typo"]');
+  await until("a missing image is explained", () => /image can't be found/.test(document.querySelector(".d-problem").innerText));
+  await page.click('.details [data-do="close"]');
+  await page.click('.pod[title*="crash"]');
+  await until("a crash shows its log", () => /exit code 1/.test(document.querySelector(".d-problem").innerText) && /No such file/.test(document.querySelector(".d-logs pre").innerText));
+  await page.click('.details [data-do="delete"]');
+  await page.click('.details [data-do="delete"]');
+  await until("it can be deleted", () => /gone from the cluster/.test(document.querySelector(".d-what").innerText));
+  await page.click('.details [data-do="close"]');
+  await page.click('[data-as="list"]');
+  await until("the list has them too", () => /Deployment\s*1[\s\S]*Service\s*1/.test(document.querySelector(".list-area").innerText));
+  await fits("the list");
+  await page.click('[data-as="map"]');
+
+  await tab("events");
+  await until("the problems are among the events", () => document.querySelector("#events-view .warning"));
+  await fits("the events");
+  await tab("metrics");
+  await until("the pods' use shows", () => /web-/.test(document.querySelector(".users").innerText) && document.querySelector(".chart .line"));
+  await fits("the metrics");
+  const top = await exec("kubectl top pods --no-headers | grep -c '^web-'; kubectl top nodes --no-headers | wc -l");
+  report(top === "4\n1", `kubectl top has them too${top === "4\n1" ? "" : `: ${top}`}`);
+
+  // the two themes
   for (const theme of ["dark", "light"]) {
     await page.click("#theme");
-    const wrong = await page.evaluate((theme) => {
-      const found = [];
-      if (document.documentElement.dataset.theme !== theme) found.push("the button doesn't switch to it");
-      if (document.documentElement.scrollWidth > innerWidth) found.push("the page scrolls sideways");
-      for (const button of document.querySelectorAll(innerWidth > 860 ? "#commands button, #theme" : "#theme")) {
-        const { left, top, right, bottom, width } = button.getBoundingClientRect();
-        if (!width || left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) found.push(`"${button.textContent.trim() || button.id}" is outside`);
-      }
-      return found.join(", ");
-    }, theme);
-    report(!wrong, `${size}: ${theme} theme${wrong && `: ${wrong}`}`);
+    report(await page.evaluate((theme) => document.documentElement.dataset.theme === theme, theme), `the ${theme} theme`);
   }
-  await run("Open K9s");
-  await until("K9s opens", () => document.documentElement.classList.contains("k9s"));
-  await until("K9s lists the pods", shows, "READY");
-  await run("Clear everything");
-  await until("K9s quits, and the pods go", () => !document.querySelector(".pod"));
-  await run("Open K9s");
-  await run("Start three"); // while K9s starts
-  await until("a command given while K9s starts runs, too", pods, ["ready", 3]);
+
+  // the terminal
+  if (phone) await tab("terminal");
+  await page.click("#examples-open");
+  await page.click('#examples-list li:has-text("web.yaml") [aria-expanded]');
+  await until("an example's file shows", () => /kind: Deployment/.test(document.querySelector("#examples-list code").innerText));
+  await page.click('#examples-list [data-cmd="curl localhost:30080"]');
+  await until("a command from the examples runs", shows, ["term", "Hello from web-"]);
+  await page.click("#split");
+  await until("tmux splits the terminal", () => document.documentElement.hasAttribute("data-tmux"));
+  await until("into two", (n) => demo.vm.exec("tmux", ["list-panes"]).then((r) => r.stdout.trim().split("\n").length === n), 2);
+  await terminal();
+  await page.click(phone ? "#examples-open" : "#start");
+  if (phone) await page.click('#examples-list [data-cmd="curl localhost:30080"]');
+  await until("a command runs in one of them", shows, ["term", phone ? "Hello from web-" : "service/web unchanged"]);
+  await page.click('[data-tmux="kill-server"]');
+  await until("tmux ends", () => !document.documentElement.hasAttribute("data-tmux"));
+  await page.evaluate(() => demo.term.input("exit\r"));
+  await until("a shell that ends is followed by a new one", shows, ["term", "Here is a new one"]);
+
+  await tab("k9s");
+  await until("K9s lists the pods", shows, ["k9s", "READY"]);
+  await fits("K9s");
+  await page.evaluate(() => demo.k9s.input(":quit\r"));
+  await until("K9s can be ended", () => !document.getElementById("k9s-wait").hidden);
+  await page.click("#k9s-wait button");
+  await until("and started again", () => document.getElementById("k9s-wait").hidden);
+  const errors = await exec("dmesg | grep -i 'read error\\|out of memory'");
+  report(!errors, `the machine has memory enough${errors && `: ${errors}`}`);
+  await page.close();
 }
-try {
-  await Promise.all(Object.entries(SIZES).map(([size, options]) => check(size, options)));
-} catch (err) {
-  report(false, err.message);
+
+// The browser closes a page that takes too much memory, and may open it again
+async function crash() {
+  const { newPage, tools } = await open("desktop"), first = tools(await newPage());
+  await first.page.goto(url);
+  await first.until("a first page is ready", ready);
+  const second = tools(await newPage());
+  await second.page.goto(url);
+  await second.until("a second one isn't taken for a crash", () => document.getElementById("about").open && document.getElementById("error").hidden);
+  await second.page.close();
+  await first.page.evaluate(() => { // what is left if the page can't say goodbye
+    const [key, left] = Object.entries(localStorage).find(([k]) => k.startsWith("k8s-in-a-tab-doing-"));
+    addEventListener("pagehide", () => localStorage.setItem(key, left));
+  });
+  await first.page.reload();
+  await first.until("after a crash the page asks first", () => /closed this page/.test(document.getElementById("error-text").innerText) && !document.getElementById("try-again").hidden);
+  await first.page.click("#try-again");
+  await first.until("and then starts", ready);
+  await first.page.reload();
+  await first.until("an ordinary reload starts by itself", ready);
 }
+
+const ended = await Promise.allSettled([visit("desktop"), visit("phone"), crash()]);
+for (const { reason } of ended) if (reason) { failed = true; console.log("FAILED", reason.message); }
 await browser.close();
 server.kill();
 process.exit(failed ? 1 : 0);

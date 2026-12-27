@@ -1,115 +1,403 @@
+// The page: the layout, the terminal, and what connects them. Much of the layout comes
+// from the browser demo of nf-ga4gh (https://github.com/nextflow-io/nf-ga4gh, Apache License 2.0).
 import { checkSupport, createKernel } from "./unkernel/web.mjs";
 import { Terminal } from "./xterm/xterm.mjs";
 import { FitAddon } from "./xterm/addon-fit.mjs";
+import { cluster, follow } from "./cluster.js";
+import { setUpDiagram } from "./diagram.js";
+import { setUpEvents } from "./events.js";
+import { CLEAR, colored, EXAMPLES } from "./examples.js";
+import { startLoading } from "./loading.js";
 import { download, fetchSteadily, get, reloadForIsolation, report, startAfresh, startWorker } from "./machine.js";
+import { setUpMetrics } from "./metrics.js";
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
-const touch = matchMedia("(pointer: coarse)");
+const touch = matchMedia("(pointer: coarse)"), phone = matchMedia("(max-width: 760px)"), calm = matchMedia("(prefers-reduced-motion: reduce)");
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// What the page remembers. Other pages can be on the same domain, so its names are its own.
+const kept = {
+  get(name) { try { return localStorage.getItem(`k8s-in-a-tab-${name}`); } catch { return null; } },
+  set(name, value) { try { value === null ? localStorage.removeItem(`k8s-in-a-tab-${name}`) : localStorage.setItem(`k8s-in-a-tab-${name}`, value); } catch {} },
+};
 
-const COMMANDS = [
-  ["Open K9s", innerWidth < 600 ? "k9s --headless" : "k9s"],
-  ["Start three web servers", "kubectl apply -f web.yaml"],
-  ["Ask one for its page", "curl localhost:30080"],
-  ["Delete a pod, and see it replaced", "kubectl delete --wait=false $(kubectl get pods -l app=web -o name | head -n1)"],
-  ["Scale to eight", "kubectl scale deployment web --replicas=8"],
-  ["Run a job", "kubectl replace --force -f job.yaml"],
-  ["Clear everything", "kubectl delete -f web.yaml -f job.yaml --ignore-not-found"],
-];
+let term, k9s = null;
+const terminals = () => [term, k9s?.term].filter(Boolean);
+const focusTerminal = () => touch.matches || $("terminal").classList.contains("waiting") || term?.focus(); // it would open a touch screen's keyboard
 
-// The terminal's colours; its ground and text are the page's
+// How far the machine has got: the pill fills up, and the wheel takes its colour
+let loading = null, pending = null;
+function status(stage, detail = "") {
+  $("error").hidden = true;
+  showToast();
+  if (pending) [stage, detail] = [`Up next: ${pending}`, ""];
+  const [first, second] = $("toast-text").children;
+  if (first.textContent !== stage) first.textContent = stage;
+  second.textContent = detail;
+}
+function progress(fraction) {
+  $("progress").value = fraction;
+  loading?.progress(fraction);
+}
+report({ status, progress });
+function showToast(again = false) {
+  const el = $("toast");
+  clearTimeout(toast.timer);
+  if (!el.hidden && !el.classList.contains("closing") && !again) return;
+  el.hidden = false;
+  el.classList.remove("opening", "closing");
+  void el.offsetWidth; // from the start, if it was already opening
+  el.classList.add("opening");
+}
+function hideToast() {
+  const el = $("toast");
+  clearTimeout(toast.timer);
+  if (el.hidden) return;
+  el.classList.remove("opening");
+  el.classList.add("closing");
+  const closed = () => { if (el.classList.contains("closing")) el.hidden = true; };
+  el.onanimationend = (e) => e.target === el && closed();
+  toast.timer = setTimeout(closed, 1000); // a tab in the background doesn't animate
+}
+function toast(text, seconds = 6) {
+  if (loading) return; // the pill shows how far the machine has got
+  $("toast").classList.remove("loading");
+  $("toast-text").children[0].textContent = text;
+  $("toast-text").children[1].textContent = "";
+  showToast();
+  toast.timer = setTimeout(hideToast, seconds * 1000);
+}
+function failed(text) {
+  loading?.stop();
+  loading = null;
+  $("animation").hidden = true;
+  $("toast").hidden = true;
+  $("terminal").classList.add("waiting");
+  $("loading").hidden = false;
+  for (const id of ["about", "examples"]) $(id).close(); // these would be over the message
+  $("error-text").textContent = text;
+  $("error").hidden = false;
+  showView("terminal");
+}
+const covered = () => $("about").open || $("examples").open;
+function animate() {
+  $("animation").hidden = false;
+  loading = startLoading($("animation"), covered);
+}
+function offerReload(keep) {
+  $("try-again").hidden = false;
+  $("try-again").onclick = () => {
+    $("try-again").disabled = true;
+    startAfresh(keep);
+  };
+}
+
+const setIcon = (button, name) => button.querySelector("use").setAttribute("href", `icons.svg#${name}`);
+function setLabel(button, label) {
+  button.setAttribute("aria-label", label);
+  button.title = label;
+}
+
 const COLORS = {
   black: "#1b1f27", red: "#ff6b6b", green: "#4ccf8a", yellow: "#f0c24b", blue: "#6c9bff", magenta: "#d08bff", cyan: "#3fd0d4", white: "#d5dbe6",
   brightBlack: "#7a8599", brightRed: "#ff8f8f", brightGreen: "#7ce3ab", brightYellow: "#ffd976", brightBlue: "#93b6ff", brightMagenta: "#e0b0ff", brightCyan: "#7ce7ea", brightWhite: "#ffffff",
 };
 function terminalTheme() {
-  const css = getComputedStyle(root), ink = css.getPropertyValue("--screen-ink").trim();
-  return { ...COLORS, background: css.getPropertyValue("--screen").trim(), foreground: ink, cursor: ink, selectionBackground: "#6c9bff66" };
+  const css = getComputedStyle(root), ink = css.getPropertyValue("--term-fg").trim();
+  return { ...COLORS, background: css.getPropertyValue("--term").trim(), foreground: ink, cursor: ink, selectionBackground: "#6c9bff66" };
+}
+function setUpThemes() {
+  const show = () => {
+    const light = root.dataset.theme === "light";
+    setIcon($("theme"), light ? "moon" : "sun");
+    setLabel($("theme"), light ? "Switch to the dark theme" : "Switch to the light theme");
+  };
+  show();
+  $("theme").onclick = () => {
+    root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
+    kept.set("theme", root.dataset.theme);
+    show();
+    for (const t of terminals()) t.options.theme = terminalTheme();
+  };
 }
 
-function status(stage, detail = "") {
-  if ($("stage").textContent !== stage) $("stage").textContent = stage;
-  $("detail").textContent = detail;
+// Hiding and resizing the panel; the page remembers both
+const viewChanged = () => document.dispatchEvent(new Event("viewchange"));
+function setUpPanel() {
+  const toggle = $("panel"), splitter = $("splitter");
+  const show = () => {
+    const hidden = root.dataset.panel === "hidden";
+    setIcon(toggle, hidden ? "layout-sidebar-right-expand" : "layout-sidebar-right-collapse");
+    setLabel(toggle, hidden ? "Show the panel" : "Hide the panel");
+    toggle.setAttribute("aria-expanded", String(!hidden));
+  };
+  const set = (hidden) => {
+    if (hidden) root.dataset.panel = "hidden";
+    else delete root.dataset.panel;
+    kept.set("panel", hidden ? "hidden" : null);
+    show();
+    viewChanged();
+  };
+  show();
+  toggle.onclick = () => set(root.dataset.panel !== "hidden");
+  $("panel-close").onclick = () => { set(true); toggle.focus(); };
+  const width = (px) => {
+    const w = Math.round(Math.min(Math.max(px, 256), innerWidth - 320));
+    root.style.setProperty("--panel", `${w}px`);
+    kept.set("panel-width", String(w));
+  };
+  const saved = Number(kept.get("panel-width"));
+  if (saved) root.style.setProperty("--panel", `${saved}px`);
+  splitter.onpointerdown = (e) => {
+    splitter.setPointerCapture(e.pointerId);
+    splitter.classList.add("dragging");
+    document.body.classList.add("resizing");
+  };
+  splitter.onpointermove = (e) => { if (splitter.hasPointerCapture(e.pointerId)) width(innerWidth - e.clientX - 3); };
+  splitter.onpointerup = splitter.onpointercancel = () => {
+    splitter.classList.remove("dragging");
+    document.body.classList.remove("resizing");
+  };
+  splitter.ondblclick = () => { root.style.removeProperty("--panel"); kept.set("panel-width", null); };
+  splitter.onkeydown = (e) => {
+    const step = { ArrowLeft: 1, ArrowRight: -1 }[e.key] * (e.shiftKey ? 128 : 32);
+    if (!step) return;
+    width($("side").getBoundingClientRect().width + step);
+    e.preventDefault();
+  };
 }
-function failed(text, keep) {
-  status(text);
-  $("progress").hidden = true;
-  $("loading").hidden = false;
-  $("terminal").classList.add("waiting");
-  $("again").hidden = false;
-  $("again").onclick = () => startAfresh(keep);
-}
-report({ status, progress: (to) => { $("progress").value = to; } });
 
-let hiding;
-function note(text) {
-  $("note").textContent = text;
-  $("note").hidden = false;
-  clearTimeout(hiding);
-  hiding = setTimeout(() => { $("note").hidden = true; }, 4000);
-}
-
-// The pods, as heptagons. `watch-pods` in the machine prints a line for each change.
-const pods = new Map();
-function stateOf(pod) {
-  if (pod.phase === "Terminating") return "ending";
-  if (pod.phase === "Failed" || /BackOff|Err/.test(pod.why ?? "")) return "failing";
-  if (pod.phase === "Succeeded") return "done";
-  return pod.ready ? "ready" : "starting";
-}
-const WORDS = { ready: "ready", starting: "starting", done: "done", failing: "failing", ending: "ending" };
-function show({ type, pod }) {
-  let el = pods.get(pod.uid)?.el;
-  if (type === "DELETED") {
-    el?.remove();
-    pods.delete(pod.uid);
-  } else {
-    if (!el) {
-      const item = document.createElement("li");
-      const button = document.createElement("button");
-      button.className = "pod arriving";
-      button.type = "button";
-      button.append("", document.createElement("small"));
-      button.onclick = () => run(`kubectl describe pod ${pod.name} -n ${pod.namespace}`);
-      item.append(button);
-      $("pods").append(item);
-      el = item;
-    }
-    pods.set(pod.uid, { el, pod });
-    const button = el.firstChild, state = stateOf(pod);
-    button.dataset.state = state;
-    button.firstChild.data = pod.name.split("-")[0].slice(0, 7);
-    button.lastChild.textContent = pod.name.split("-").at(-1).slice(-4);
-    button.title = `${pod.name}: ${pod.why || WORDS[state]}${pod.restarts ? `, ${pod.restarts} restarts` : ""}`;
-    button.setAttribute("aria-label", button.title);
+// The panel's tabs. On phones the bottom tabs pick one view, the terminal's too.
+const VIEWS = ["diagram", "k9s", "metrics", "events"];
+function select(view, focus = false) {
+  for (const v of VIEWS) {
+    const tab = $(`tab-${v}`), on = v === view;
+    tab.setAttribute("aria-selected", String(on));
+    tab.tabIndex = on ? 0 : -1;
+    $(`${v}-view`).hidden = !on;
+    if (on && focus) tab.focus();
   }
-  const states = [...pods.values()].map(({ pod }) => stateOf(pod));
-  $("count").textContent = Object.entries(WORDS).map(([state, word]) => [states.filter((s) => s === state).length, word])
-    .filter(([n]) => n).map(([n, word]) => `${n} ${word}`).join(", ");
+  $("side").dataset.view = view;
+  kept.set("tab", view);
+  viewChanged();
 }
-async function watchPods(vm) {
-  for (;;) {
-    const watcher = await vm.spawn("watch-pods", [], { pty: false });
-    pods.forEach(({ el }) => el.remove()); // a new watch starts with all of them
-    pods.clear();
-    let rest = "";
-    const decoder = new TextDecoder();
-    await (watcher.stdout ?? watcher.output).pipeTo(new WritableStream({
-      write(chunk) {
-        const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
-        rest = lines.pop();
-        for (const line of lines) if (line.trim()) show(JSON.parse(line));
-      },
-    })).catch(console.debug);
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+function showView(view) {
+  root.dataset.view = view;
+  for (const b of $("views").children) {
+    if (b.dataset.view === view) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
   }
+  if (view === "terminal") return viewChanged();
+  if (root.dataset.panel === "hidden" && !phone.matches) $("panel").click();
+  select(view);
+}
+function setUpViews() {
+  for (const v of VIEWS) {
+    $(`tab-${v}`).onclick = () => select(v);
+    $(`tab-${v}`).onkeydown = (e) => {
+      const by = { ArrowRight: 1, ArrowLeft: VIEWS.length - 1 }[e.key];
+      if (by) { e.preventDefault(); select(VIEWS[(VIEWS.indexOf(v) + by) % VIEWS.length], true); }
+    };
+  }
+  for (const b of $("views").children) b.onclick = () => showView(b.dataset.view);
+  select(VIEWS.includes(kept.get("tab")) ? kept.get("tab") : "diagram");
+  showView("terminal");
+}
+const visible = (view) => $("side").dataset.view === view && (phone.matches ? root.dataset.view === view : root.dataset.panel !== "hidden");
+
+const FONT = { default: 14, min: 8, max: 28 };
+function setUpFontSize(fit) {
+  const show = () => {
+    const size = term.options.fontSize;
+    $("font-smaller").disabled = size <= FONT.min;
+    $("font-larger").disabled = size >= FONT.max;
+    setLabel($("font-smaller"), `Smaller terminal text (now ${size} px)`);
+    setLabel($("font-larger"), `Larger terminal text (now ${size} px)`);
+  };
+  const change = (by) => {
+    term.options.fontSize = Math.min(FONT.max, Math.max(FONT.min, term.options.fontSize + by));
+    kept.set("font", term.options.fontSize === FONT.default ? null : String(term.options.fontSize));
+    fit();
+    show();
+    focusTerminal();
+  };
+  $("font-smaller").onclick = () => change(-1);
+  $("font-larger").onclick = () => change(+1);
+  show();
 }
 
-let runNow = null, pending = null;
+// Commands from the page's buttons run in the terminal: at once if the machine is
+// up, else as soon as it is
+let runNow = null;
 function run(line) {
+  if (root.dataset.view !== "diagram") showView("terminal"); // what the diagram starts is followed there
   if (runNow) return runNow(line);
   pending = line;
-  note("That will run once the cluster is up.");
+  status();
+}
+
+function setUpDialogs() {
+  const about = $("about"), examples = $("examples");
+  for (const dialog of [about, examples]) {
+    dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); }); // outside of it
+    dialog.addEventListener("close", focusTerminal);
+    dialog.addEventListener("click", (e) => {
+      const command = e.target.closest("[data-cmd]");
+      if (!command) return;
+      dialog.close();
+      run(command.dataset.cmd);
+    });
+  }
+  $("about-open").onclick = () => about.showModal();
+  $("examples-open").onclick = () => openExamples();
+  $("more-examples").onclick = () => { about.close(); openExamples(); };
+  for (const link of about.querySelectorAll("[data-show]")) {
+    link.onclick = () => {
+      about.close();
+      showView(link.dataset.show);
+      if (!phone.matches) $(`tab-${link.dataset.show}`).focus();
+    };
+  }
+  $("about-skip").checked = kept.get("about") === "skip";
+  $("about-skip").onchange = () => kept.set("about", $("about-skip").checked ? "skip" : null);
+  $("clear").dataset.cmd = CLEAR;
+  $("clear").title = CLEAR;
+}
+function openExamples() {
+  if (!$("examples-list").children.length) {
+    for (const { file, text, run: command = `kubectl apply -f ${file}`, then } of EXAMPLES) {
+      const li = document.createElement("li");
+      li.innerHTML = `<h3></h3><p></p><div class="example-buttons">
+        <button type="button" class="primary"><svg class="icon" aria-hidden="true"><use href="icons.svg#player-play"/></svg>Run</button>
+        <button type="button" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="icons.svg#file-code"/></svg>Show the file</button></div>
+        <div class="code" hidden><pre tabindex="0"><code></code></pre></div><p class="example-then hint">Then try </p>`;
+      li.querySelector("h3").textContent = file;
+      li.querySelector("p").textContent = text;
+      const [go, look] = li.querySelectorAll("button");
+      go.dataset.cmd = go.title = command;
+      look.onclick = async () => {
+        const box = li.querySelector(".code"), code = box.querySelector("code");
+        box.hidden = !box.hidden;
+        look.setAttribute("aria-expanded", String(!box.hidden));
+        look.lastChild.data = box.hidden ? "Show the file" : "Hide the file";
+        if (!code.firstChild) code.replaceChildren(colored(await get(`examples/${file}`, (res) => res.text()).catch((err) => `${err.message}`)));
+      };
+      for (const next of then) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = button.dataset.cmd = next;
+        li.querySelector(".example-then").append(button, " ");
+      }
+      $("examples-list").append(li);
+    }
+  }
+  $("examples").showModal();
+}
+
+// A browser that runs out of memory closes or reloads the page, which would then start
+// the machine, and run out, again and again. So the page leaves a note while it is open
+// and takes it back when it is left the usual way. A page that finds a note, and no
+// other tab that holds its lock, asks before it starts again.
+const id = Math.random().toString(36).slice(2);
+let doing = null;
+function note(what) {
+  doing = what;
+  kept.set(`doing-${id}`, JSON.stringify({ what, at: Date.now() }));
+}
+const clearNote = () => kept.set(`doing-${id}`, null);
+addEventListener("pagehide", clearNote);
+addEventListener("pageshow", (e) => { if (e.persisted && doing) note(doing); });
+setInterval(() => doing && note(doing), 60_000);
+async function closedWhile() {
+  const { held = [] } = (await navigator.locks?.query().catch(() => null)) ?? {};
+  navigator.locks?.request(`k8s-in-a-tab-${id}`, () => new Promise(() => {})).catch(() => {}); // for as long as the page is open
+  let found = null;
+  try {
+    for (const key of Object.keys(localStorage).filter((k) => k.startsWith("k8s-in-a-tab-doing-"))) {
+      if (held.some((lock) => lock.name === key.replace("doing-", ""))) continue; // another tab, which is fine
+      const { what, at } = JSON.parse(localStorage.getItem(key)) ?? {};
+      localStorage.removeItem(key);
+      if (Date.now() - at < 10 * 60_000) found = what;
+    }
+  } catch {}
+  return found;
+}
+async function askToTryAgain(what) {
+  failed(`The browser closed this page while it was ${what}, probably because it ran out of memory. ` +
+    "Closing other tabs can help. This time the page will try to use less.");
+  $("try-again").hidden = false;
+  await new Promise((resolve) => { $("try-again").onclick = resolve; });
+  $("try-again").hidden = true;
+  animate();
+  status("Getting ready…");
+}
+
+// A terminal in `box` that always fills it
+function openTerminal(box, options) {
+  const t = new Terminal({
+    disableStdin: true, theme: terminalTheme(), minimumContrastRatio: 4.5, drawBoldTextInBrightColors: false, ...options,
+  });
+  const addon = new FitAddon();
+  t.loadAddon(addon);
+  t.open(box);
+  const fit = () => { if (box.clientWidth > 50 && box.clientHeight > 50) addon.fit(); }; // not while it is hidden
+  fit();
+  new ResizeObserver(fit).observe(box);
+  return { t, fit };
+}
+
+// K9s, in its tab: it starts the first time that is opened
+function setUpK9s(vm) {
+  const wait = $("k9s-wait"), [text, start] = wait.children;
+  let pty = null, fit;
+  const say = (words, again = false) => {
+    wait.hidden = false;
+    text.textContent = words;
+    start.hidden = !again;
+  };
+  async function open() {
+    if (pty) return;
+    say("K9s is loading. It is a download of about 60 MB, the first time.");
+    if (!k9s) {
+      k9s = {};
+      const opened = openTerminal($("k9s"), { fontSize: phone.matches ? 12 : 13 });
+      k9s.term = opened.t;
+      fit = opened.fit;
+      k9s.term.onData((data) => pty?.write(data));
+      k9s.term.onResize(({ cols, rows }) => pty?.resize(cols, rows));
+      setUpTouch(k9s.term, $("k9s"), (up) => pty?.write(up ? "\x1b[A" : "\x1b[B"));
+    }
+    const t = k9s.term;
+    t.reset();
+    t.options.disableStdin = false;
+    fit();
+    const began = Date.now();
+    pty = await vm.spawn("k9s", t.cols < 110 ? ["--headless"] : [], { cols: t.cols, rows: t.rows });
+    pty.output.pipeTo(new WritableStream({ write: (chunk) => {
+      t.write(chunk, () => {
+        if (!wait.hidden && pty && t.buffer.active.type === "alternate" && t.buffer.active.getLine(1)?.translateToString().trim()) {
+          wait.hidden = true;
+          if (visible("k9s") && !touch.matches && !covered()) t.focus();
+        }
+      });
+    } })).catch(() => {});
+    await pty.ended.catch(() => {});
+    pty = null;
+    t.reset();
+    t.options.disableStdin = true;
+    say(Date.now() - began < 3000 ? "K9s could not start." : "K9s has ended.", true);
+  }
+  const maybe = () => { if (visible("k9s") && !k9s) open().catch((err) => say(`K9s could not start: ${err.message}`, true)); };
+  start.onclick = () => open().catch((err) => say(`K9s could not start: ${err.message}`, true));
+  for (const button of $("k9s-keys").children) {
+    button.onmousedown = (e) => e.preventDefault();
+    button.onclick = () => {
+      pty?.write(button.dataset.keys);
+      if (!touch.matches || "type" in button.dataset) k9s?.term.focus();
+    };
+  }
+  document.addEventListener("viewchange", maybe);
+  maybe();
 }
 
 let ctrl = false;
@@ -118,46 +406,77 @@ function setCtrl(on) {
   $("keys").querySelector("[data-key=ctrl]").setAttribute("aria-pressed", String(on));
 }
 
-async function main() {
-  for (const [i, [label, command]] of COMMANDS.entries()) {
-    const button = document.createElement("button");
-    Object.assign(button, { type: "button", textContent: label, title: command, className: i ? "" : "main", onclick: () => run(command) });
-    $("commands").append(button);
-  }
-  const worker = startWorker();
-  const term = new Terminal({
-    fontSize: innerWidth < 600 ? 12 : 14, disableStdin: true, theme: terminalTheme(),
-    minimumContrastRatio: 4.5, drawBoldTextInBrightColors: false,
+// The page gets out of the way of a touch screen's keyboard
+function setUpKeyboard() {
+  const seen = window.visualViewport;
+  seen?.addEventListener("resize", () => {
+    const hidden = seen.scale === 1 && innerHeight - seen.height > 100;
+    if (hidden) root.style.setProperty("--visible", `${Math.round(seen.height)}px`);
+    else root.style.removeProperty("--visible");
+    if (hidden) scrollTo(0, 0); // iPhones push the page up for the keyboard
   });
-  const fit = new FitAddon();
-  term.loadAddon(fit);
-  term.open($("terminal"));
-  new ResizeObserver(() => fit.fit()).observe($("terminal"));
-  const label = () => {
-    const to = root.dataset.theme === "dark" ? "light" : "dark";
-    $("theme").title = `Switch to the ${to} theme`;
-    $("theme").setAttribute("aria-label", $("theme").title);
-    return to;
+}
+// A drag scrolls the text, or moves the selection of the program that has the screen
+function setUpTouch(t, box, line) {
+  let y = null;
+  box.addEventListener("touchstart", (e) => { y = e.touches.length === 1 ? e.touches[0].clientY : null; }, { passive: true });
+  box.addEventListener("touchmove", (e) => {
+    if (y === null) return;
+    const height = box.querySelector(".xterm-screen").clientHeight / t.rows;
+    for (const at = e.touches[0].clientY; Math.abs(at - y) >= height;) {
+      line(at > y);
+      y += Math.sign(at - y) * height;
+    }
+  }, { passive: true });
+  const typing = () => {
+    root.toggleAttribute("data-typing", touch.matches && terminals().some((x) => document.activeElement === x.textarea));
+    if (document.activeElement !== t.textarea) setCtrl(false);
   };
-  label();
-  $("theme").onclick = () => {
-    root.dataset.theme = label();
-    try { localStorage.setItem("k8s-in-a-tab-theme", root.dataset.theme); } catch {}
-    label();
-    term.options.theme = terminalTheme();
-  };
-  const focus = () => touch.matches || term.focus(); // it would open a touch screen's keyboard
+  t.textarea.addEventListener("focus", typing);
+  t.textarea.addEventListener("blur", typing);
+}
+
+async function main() {
+  setUpThemes();
+  setUpPanel();
+  setUpViews();
+  setUpDialogs();
+  setUpKeyboard();
+  const diagram = setUpDiagram($("diagram-view"), { run, toast, visible: () => visible("diagram"), showTerminal: () => showView("terminal") });
+  const open = (uid) => { showView("diagram"); diagram.open(uid); };
+  setUpMetrics($("metrics-view"), { toast, open, visible: () => visible("metrics") });
+  setUpEvents($("events-view"), { toast, open, visible: () => visible("events") });
+  $("start").onclick = () => run("kubectl apply -f web.yaml");
+  if (!calm.matches) root.classList.add("moves");
+
+  const worker = startWorker();
+  if (!crossOriginIsolated && reloadForIsolation(await worker)) return; // before there is much to see
+  const closed = await closedWhile();
+  if (!closed && kept.get("about") !== "skip" && !$("about").open) $("about").showModal();
+  animate();
+
+  const size = Number(kept.get("font"));
+  const { t, fit } = openTerminal($("terminal"), { fontSize: size >= FONT.min && size <= FONT.max ? size : FONT.default });
+  term = t;
+  setUpFontSize(fit);
 
   const support = await checkSupport().catch(() => null);
-  if (support?.ok === false) return failed(`This browser can't run it (${support.problems?.join("; ") || "it is missing features"}). Update it, or try another one.`);
+  if (support?.ok === false) {
+    return failed(`This browser can't run the cluster (${support.problems?.join("; ") || "it is missing features"}). ` +
+      "Update it (on an iPhone or iPad, update iOS), or try Chrome, Edge or Firefox on a computer.");
+  }
   const info = await get("machine.json", (res) => res.json());
-  $("versions").textContent = `K9s ${info.versions.k9s}, kubectl ${info.versions.kubectl.replace(/^v/, "")}`;
-  if (reloadForIsolation(await worker)) return;
-  if (!crossOriginIsolated) return failed("The page couldn't set itself up. It needs a service worker, which some browsers block in private windows.");
+  $("versions").textContent = `kubectl ${info.versions.kubectl.replace(/^v/, "")}, K9s ${info.versions.k9s}, tmux ${info.versions.tmux}, unkernel ${info.versions.unkernel.split("-")[0]}`;
+  if (!crossOriginIsolated) {
+    failed("The page couldn't finish setting itself up. Try again, or if this is a private window, open it in a normal one: it needs a service worker, which some browsers block there.");
+    return offerReload();
+  }
+  if (closed) await askToTryAgain(closed);
 
+  note("starting the machine");
   const snapshot = await download(info.snapshotParts, info);
   status("Starting the machine…");
-  $("progress").value = 0.9;
+  progress(0.9);
   const vm = await createKernel({
     kernel: await fetchSteadily("unkernel/unkernel.wasm"),
     distro: {
@@ -165,18 +484,31 @@ async function main() {
       ignoreValidator: true, // GitHub Pages' edge nodes disagree on ETags
     },
     memoryMiB: info.memoryMiB, cpus: info.cpus, restore: snapshot, transferRestore: true, worker: true,
+    // unkernel compiles the machine's busiest code as it runs, which takes memory:
+    // phones, a browser that has run out before, and ?light do without
+    jit: !touch.matches && !closed && !new URLSearchParams(location.search).has("light"),
     // The machine was saved with a network device, so it needs one: to a proxy that is never there
     net: { kind: "net", backend: { kind: "wisp", servers: "wss://127.0.0.1:9/" } },
     log: () => {},
-  });
+  }).catch((err) => { throw new Error(`the machine did not start (${err.message})`, { cause: err }); });
 
   const PROMPT = /\x1b\]133;B\x07(\x1b\[[0-9;?]*[A-Za-z])*$/; // see ../machine/prompt.sh
   let pty = null, atPrompt = false, queued = null, echoed = null, entered = null, prompted;
-  const prompt = new Promise((resolve) => (prompted = resolve));
+  const prompt = new Promise((resolve) => { prompted = resolve; });
   const plain = (text) => text.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b./g, "");
+
+  // Programs that take the whole screen use the terminal's other buffer; tmux also sets its title
+  let title = "";
+  const full = () => term.buffer.active.type === "alternate", inTmux = () => full() && title === "tmux";
+  const showTmux = () => { root.toggleAttribute("data-tmux", inTmux()); busy(); };
+  term.onTitleChange((to) => { title = to; showTmux(); });
+  term.buffer.onBufferChange(() => { if (!full()) title = ""; showTmux(); });
+
+  const busy = () => root.toggleAttribute("data-busy", !atPrompt && !inTmux());
+  let quickEnds = 0;
   async function startShell() {
-    const shell = pty = await vm.spawn(undefined, undefined, { cols: term.cols, rows: term.rows });
-    const decoder = new TextDecoder(), began = Date.now();
+    const began = Date.now(), shell = pty = await vm.spawn(undefined, undefined, { cols: term.cols, rows: term.rows });
+    const decoder = new TextDecoder();
     shell.output.pipeTo(new WritableStream({
       write(chunk) {
         term.write(chunk);
@@ -186,6 +518,7 @@ async function main() {
         if (PROMPT.test(raw)) atPrompt = true;
         else if (text) atPrompt = false;
         if (!atPrompt) return;
+        busy();
         prompted();
         const line = queued;
         queued = null;
@@ -195,11 +528,13 @@ async function main() {
     await shell.ended.catch(() => {});
     pty = null;
     atPrompt = false;
-    if (Date.now() - began < 2000) return term.write("\r\nThe shell keeps ending. Reload the page to start again.\r\n");
-    term.write("\r\n");
-    startShell();
+    quickEnds = Date.now() - began < 2000 ? quickEnds + 1 : 0;
+    if (quickEnds > 2) return term.write("\r\n\x1b[2mThe shell keeps ending. Reload the page to start again.\x1b[0m\r\n");
+    term.write("\r\n\x1b[2mThe shell ended. Here is a new one; the cluster is as it was.\x1b[0m\r\n");
+    startShell().catch(console.error);
   }
   const send = (data) => {
+    if (data.includes("\r")) setTimeout(busy, 300); // unless the prompt is back by then
     if (ctrl && data.length === 1) {
       data = String.fromCharCode(data.toUpperCase().charCodeAt(0) & 31);
       setCtrl(false);
@@ -208,62 +543,65 @@ async function main() {
   };
   term.onData(send);
   term.onResize(({ cols, rows }) => pty?.resize(cols, rows));
-  fit.fit();
-  startShell();
-  await Promise.race([prompt, new Promise((resolve) => setTimeout(resolve, 5000))]);
+  fit();
+  startShell().catch(console.error);
+  await Promise.race([prompt, sleep(8000)]);
+
+  // The machine is up
+  note("running the cluster");
   $("loading").hidden = true;
   $("terminal").classList.remove("waiting");
-  root.classList.add("ready");
   term.options.disableStdin = false;
   term.options.cursorBlink = true;
-  focus();
+  for (const el of ["split", "stop"]) $(el).disabled = false;
+  progress(1);
+  loading?.stop();
+  loading = null;
+  if (!pending) toast.timer = setTimeout(hideToast, 300);
+  if (!covered()) focusTerminal();
 
-  // K9s has the whole screen, which programs do with the terminal's other buffer
-  const inK9s = () => term.buffer.active.type === "alternate";
-  let k9sOpened = false;
-  term.buffer.onBufferChange(() => {
-    root.classList.toggle("k9s", inK9s());
-    k9sOpened ||= inK9s();
-    if (inK9s() && queued) quitK9s(); // chosen while K9s was still loading
-  });
-  let quitting = false;
-  const quitK9s = async () => {
-    if (quitting) return;
-    quitting = true;
-    for (let i = 0; i < 10 && inK9s(); i++) { // it takes no keys while it starts
-      for (const keys of ["\x1b", "\x1b", ":quit", "\r"]) {
-        if (inK9s()) pty?.write(keys);
-        await new Promise((resolve) => setTimeout(resolve, 250));
-      }
-      await new Promise((resolve) => setTimeout(resolve, 500));
-    }
-    quitting = false;
-  };
-  for (const button of $("k9s-keys").children) {
-    button.onmousedown = (event) => event.preventDefault(); // the terminal keeps the focus
-    button.onclick = () => ("quit" in button.dataset ? quitK9s() : pty?.write(button.dataset.keys));
-  }
-  const arrow = (letter) => () => pty?.write((term.modes.applicationCursorKeysMode ? "\x1bO" : "\x1b[") + letter);
+  const arrow = (letter) => () => send((term.modes.applicationCursorKeysMode ? "\x1bO" : "\x1b[") + letter);
   const keys = {
-    esc: () => send("\x1b"), tab: () => send("\t"), ctrl: () => setCtrl(!ctrl), enter: () => send("\r"),
+    esc: () => send("\x1b"), tab: () => send("\t"), ctrl: () => setCtrl(!ctrl), done: () => term.blur(),
     up: arrow("A"), down: arrow("B"), right: arrow("C"), left: arrow("D"),
   };
   for (const button of $("keys").children) {
-    button.onmousedown = (event) => event.preventDefault();
-    button.onclick = keys[button.dataset.key];
+    button.onmousedown = (e) => e.preventDefault(); // the terminal keeps the keyboard
+    button.onclick = () => keys[button.dataset.key]();
   }
-  setUpTouch(term, (up) => (inK9s() ? keys[up ? "up" : "down"]() : term.scrollLines(up ? -1 : 1)));
+  setUpTouch(term, $("terminal"), (up) => {
+    if (inTmux()) pty?.write(`\x1b[<${up ? 64 : 65};2;2M`); // the wheel, which tmux scrolls by
+    else if (full()) keys[up ? "up" : "down"]();
+    else term.scrollLines(up ? -1 : 1);
+  });
 
-  function type(line) {
-    focus();
-    if (line.startsWith("k9s") && !k9sOpened) note("K9s is loading: about 60 MB, the first time.");
-    if (!atPrompt) {
-      queued = line;
-      if (inK9s()) quitK9s();
-      else note("That will run when the current command finishes.");
+  const tmux = (...args) => vm.exec("tmux", args, { timeout: 5000 });
+  for (const button of $("tmux-keys").children) {
+    button.onmousedown = (e) => e.preventDefault();
+    button.onclick = () => tmux(...button.dataset.tmux.split(" ")).then(focusTerminal, (err) => toast(err.message));
+  }
+  $("split").onclick = async () => {
+    showView("terminal");
+    if (inTmux()) return tmux("split-window", term.cols >= 100 ? "-h" : "-v").then(focusTerminal);
+    type(`tmux new-session \\; split-window ${term.cols >= 100 ? "-h" : "-v"}`);
+  };
+  $("stop").onclick = () => { queued = null; pty?.write("\x03"); focusTerminal(); };
+
+  async function type(line) {
+    focusTerminal();
+    if (inTmux()) { // to the pane in use, if it has a prompt, else to a new window
+      const { stdout } = await tmux("display-message", "-p", "#{pane_current_command}");
+      if (!/^(a|ba)?sh$/.test(stdout.trim())) await tmux("new-window");
+      await tmux("send-keys", "-l", "--", line);
+      await tmux("send-keys", "Enter");
       return;
     }
+    if (!atPrompt) {
+      queued = line;
+      return toast(`“${line}” will run when the current command ends.`, 4);
+    }
     atPrompt = false;
+    hideToast();
     enter(line);
   }
   // The shell drops some of what arrives as it takes the terminal back around its
@@ -280,42 +618,23 @@ async function main() {
       if (whole) break;
     }
     echoed = null;
-    for (let i = 0; i < 5; i++) if (await within(1000, (done) => { entered = done; pty?.write("\r"); })) break;
+    for (let i = 0; i < 5; i++) if (await within(1000, (done) => { entered = done; send("\r"); })) break;
     entered = null;
   }
   runNow = type;
-  if (pending) type(pending);
-  globalThis.demo = { vm, term, pods };
-  watchPods(vm).catch(console.error);
-}
-
-// A drag scrolls the text, or moves K9s' selection. The page gets out of the way
-// of a touch screen's keyboard.
-function setUpTouch(term, line) {
-  const box = $("terminal");
-  let y = null;
-  box.addEventListener("touchstart", (e) => { y = e.touches.length === 1 ? e.touches[0].clientY : null; }, { passive: true });
-  box.addEventListener("touchmove", (e) => {
-    if (y === null) return;
-    const height = box.querySelector(".xterm-screen").clientHeight / term.rows;
-    for (const at = e.touches[0].clientY; Math.abs(at - y) >= height;) {
-      line(at > y);
-      y += Math.sign(at - y) * height;
-    }
-  }, { passive: true });
-  const typing = () => root.classList.toggle("typing", touch.matches && document.activeElement === term.textarea);
-  term.textarea.addEventListener("focus", typing);
-  term.textarea.addEventListener("blur", typing);
-  const visible = window.visualViewport;
-  visible?.addEventListener("resize", () => {
-    const covered = visible.scale === 1 && innerHeight - visible.height > 100;
-    if (covered) root.style.setProperty("--visible", `${Math.round(visible.height)}px`);
-    else root.style.removeProperty("--visible");
-    if (covered) scrollTo(0, 0); // iPhones push the page up for the keyboard
-  });
+  if (pending) {
+    const line = pending;
+    pending = null;
+    type(line);
+  }
+  globalThis.demo = { vm, term, cluster, get k9s() { return k9s?.term; } };
+  follow(vm).catch(console.error);
+  setUpK9s(vm);
 }
 
 main().catch((err) => {
   console.error(err);
-  failed(`Something went wrong: ${err.message}`, err.download);
+  clearNote();
+  failed(`Something went wrong: ${err.message}`);
+  offerReload(err.download);
 });

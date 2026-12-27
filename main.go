@@ -106,6 +106,7 @@ func main() {
 	create(res("services"), M{"metadata": M{"name": "kubernetes", "namespace": "default"}, "spec": M{"clusterIP": apiIP, "ports": A{M{"name": "https", "port": 443, "targetPort": 6443}}}}, false)
 	create(res("services"), M{"metadata": M{"name": "kube-dns", "namespace": "kube-system"}, "spec": M{"clusterIP": dnsIP, "ports": A{M{"name": "dns", "port": 53, "protocol": "UDP"}}}}, false)
 	go serveDNS()
+	go sampler()
 	srv := &http.Server{Handler: http.HandlerFunc(handle), TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, NextProtos: []string{"h2", "http/1.1"}}}
 	for _, a := range []string{*listen, apiIP + ":443"} {
 		l, err := net.Listen("tcp4", a)

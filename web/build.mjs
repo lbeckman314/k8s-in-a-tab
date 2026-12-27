@@ -27,7 +27,7 @@ const { values: args } = parseArgs({
     ca: { type: "string" },
   },
 });
-const cpus = 2, memoryMiB = 512;
+const cpus = 2, memoryMiB = 384;
 const out = resolve(args.out);
 await mkdir(out, { recursive: true });
 const stage = await mkdtemp(join(tmpdir(), "k8s-in-a-tab-"));
@@ -57,20 +57,21 @@ await start(await fetchDistro("alpine"), 2048);
 await sh("packages", `
 [ -f /host/ca.crt ] && cat /host/ca.crt >> /etc/ssl/certs/ca-certificates.crt
 sed -n 's#/main$#/community#p' /etc/apk/repositories >> /etc/apk/repositories
-apk add --no-cache curl jq kubectl k9s >/dev/null
+apk add --no-cache curl jq kubectl k9s tmux >/dev/null
 apk add --no-cache --virtual .build erofs-utils >/dev/null
 # what makes the disk, below: out of the way, on a file system of its own
 mkdir -p /tmp/erofs && cp $(which mkfs.erofs) $(ldd $(which mkfs.erofs) | grep -o '/[^ ]*' | sort -u) /tmp/erofs/
 apk del .build >/dev/null`);
 await sh("install", `
-install -m 755 /host/k8s-in-a-tab /host/watch-pods /usr/local/bin/
+install -m 755 /host/k8s-in-a-tab /host/api /usr/local/bin/
 mkdir -p /opt/images && cp /host/images/*.tar /opt/images/
 install -m 644 /host/prompt.sh /etc/profile.d/kw-prompt.sh
 install -d -o user -g user /home/user/.kube /home/user/.config /home/user/.config/k9s
 install -d -o user -g user /home/user/.config/k9s/skins
 install -o user -g user -m 644 /host/k9s.yaml /home/user/.config/k9s/config.yaml
 install -o user -g user -m 644 /host/k9s-skin.yaml /home/user/.config/k9s/skins/page.yaml
-install -o user -g user -m 644 /host/web.yaml /host/job.yaml /home/user/
+install -o user -g user -m 644 /host/web.yaml /host/job.yaml /host/page.yaml /host/broken.yaml /host/cron.yaml /home/user/
+install -o user -g user -m 644 /host/tmux.conf /home/user/.tmux.conf
 rm -rf /var/cache/apk/* /usr/share/man /usr/share/doc
 du -h $(which k9s kubectl k8s-in-a-tab)`);
 await sh("disk", `
@@ -83,11 +84,18 @@ await copyFile(join(stage, "root.erofs"), join(out, "root.erofs"));
 
 await start(join(out, "root.erofs"), memoryMiB);
 await sh("cluster", `
+# Reading the compressed disk needs free memory at once, and a program whose pages can't be
+# read then ends with a bus error: keep some for it
+echo 16384 > /proc/sys/vm/min_free_kbytes
 # overlay file systems, which pods have, can't be on the machine's own overlay
-mkdir -p /var/lib/mini && mount -t tmpfs -o size=256m tmpfs /var/lib/mini
+mkdir -p /var/lib/mini && mount -t tmpfs -o size=128m tmpfs /var/lib/mini
 (setsid k8s-in-a-tab -data /var/lib/mini -images /opt/images -kubeconfig /root/.kube/config > /var/log/k8s-in-a-tab.log 2>&1 &)
 for i in $(seq 100); do grep -q ready /var/log/k8s-in-a-tab.log && break; sleep .1; done
 install -o user -g user -m 600 /root/.kube/config /home/user/.kube/config
+# the same for curl, which the page asks with (api)
+sed -n 's/.*certificate-authority-data: \\([^}]*\\)}.*/\\1/p' /root/.kube/config | base64 -d > /home/user/.kube/ca.crt
+printf 'cacert = "/home/user/.kube/ca.crt"\\nheader = "Authorization: Bearer %s"\\n' "$(sed -n 's/.*token: \\([^}]*\\)}.*/\\1/p' /root/.kube/config)" > /home/user/.kube/curlrc
+chown user:user /home/user/.kube/ca.crt /home/user/.kube/curlrc; chmod 600 /home/user/.kube/curlrc
 kubectl get nodes`);
 // Once through, so that the image is unpacked and the programs' pages are known to work
 await sh("warm up", `
@@ -95,11 +103,24 @@ cd && kubectl apply -f job.yaml >/dev/null
 kubectl wait --for=condition=complete job/count --timeout=60s
 [ $(kubectl logs -l job-name=count --tail=-1 | wc -l) = 18 ]
 kubectl delete -f job.yaml
+kubectl apply -f page.yaml >/dev/null
+kubectl rollout status deployment/page --timeout=30s
+curl -s localhost:30081 | grep -q 'in a config map'
+for i in $(seq 40); do kubectl top pods 2>/dev/null | grep '^page-' && break; [ $i -lt 40 ]; sleep .2; done
+kubectl delete -f page.yaml --timeout=30s >/dev/null
+kubectl wait --for=delete pod --all --timeout=20s
+[ "$(kubectl get pods,pvc -o name | wc -l)" = 0 ]
+[ "$(TIME=2 api GET /stream | jq -r .type | sort -u | tr '\\n' ' ')" = "ADDED METRICS SYNCED " ]
+tmux new-session -d 'sleep 1'; tmux ls
+kubectl get events -o name | xargs kubectl delete >/dev/null
 rm -rf .kube/cache`, "user");
 const versions = {
+  tmux: await sh("tmux", "tmux -V | sed 's/tmux //'"),
   k9s: await sh("K9s", "k9s version -s | sed -n 's/^Version *//p'"),
   kubectl: await sh("kubectl", "kubectl version --client -o json | jq -r .clientVersion.gitVersion"),
 };
+await sh("check", "if dmesg | grep -i 'read error\\|out of memory'; then exit 1; fi");
+for (const [name, version] of Object.entries(versions)) if (!/^v?\d/.test(version)) throw new Error(`no version of ${name}: ${version}`);
 await sh("tidy", "sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory; free -m | sed -n 2p");
 await host.unmount(); // the page has no host folder
 const snapshot = await new Promise((ok, fail) => vm.snapshot({ commit: (s) => ok(encodeSnapshot(s)) }).catch(fail));

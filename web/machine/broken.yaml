@@ -1,0 +1,22 @@
+# Two things that go wrong, to find out why:
+#   kubectl apply -f broken.yaml
+#   kubectl describe pod typo
+#   kubectl logs crash
+apiVersion: v1
+kind: Pod
+metadata:
+  name: typo
+spec:
+  containers:
+  - name: typo
+    image: bussybox:1.38.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: crash
+spec:
+  containers:
+  - name: crash
+    image: busybox:1.38.0
+    command: [sh, -c, 'echo "Reading /etc/app.conf"; sleep 1; cat /etc/app.conf']
