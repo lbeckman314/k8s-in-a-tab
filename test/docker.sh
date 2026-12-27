@@ -15,7 +15,7 @@ docker run -d --name "$NAME" --privileged --cgroupns private -v "$T/k8s-in-a-tab
 trap 'docker logs "$NAME" 2>&1 | tail -5; docker stop -t 1 "$NAME" >/dev/null; echo "stopped $NAME (files in $T)"' EXIT
 k() { timeout 60 docker exec -i "$NAME" kubectl "$@"; }
 is() { [ "$2" = "$3" ] && echo "ok     $1" || { echo "FAILED $1: got '$2', not '$3'"; exit 1; }; }
-n=0; until k get nodes >/dev/null 2>&1; do n=$((n+1)); [ $n -lt 50 ] || exit 1; sleep .2; done
+n=0; until k get nodes >/dev/null 2>&1; do n=$((n+1)); [ $n -lt 50 ] || { echo 'FAILED kubectl gets an answer:'; k get nodes; exit 1; }; sleep .2; done
 
 k create job one --image=$IMAGE -- echo hi >/dev/null
 k wait --for=condition=complete job/one --timeout=30s >/dev/null
