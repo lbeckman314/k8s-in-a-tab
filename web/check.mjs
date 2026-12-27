@@ -1,5 +1,5 @@
 // Tries the built page in a browser: a cluster starts, runs pods, K9s opens, and
-// no style hides a button. Run site.mjs first.
+// both themes show every button. Run site.mjs first.
 //
 //   node check.mjs [--browser FILE]      (else the installed Chrome)
 import { spawn } from "node:child_process";
@@ -40,22 +40,20 @@ async function check(size, { touch, ...viewport }) {
   await until("one answers", shows, "Hello from web-");
   await run("Run a job");
   await until("a job is done", pods, ["done", 6]);
-  const styles = await page.$$eval("#style-name option", (all) => all.map((o) => o.value));
-  for (const style of styles) {
-    await page.selectOption("#style-name", style);
-    await page.waitForFunction((s) => document.documentElement.dataset.style === s, style);
-    const wrong = await page.evaluate(() => {
-      const wide = innerWidth > 860, found = [];
+  for (const theme of ["dark", "light"]) {
+    await page.click("#theme");
+    const wrong = await page.evaluate((theme) => {
+      const found = [];
+      if (document.documentElement.dataset.theme !== theme) found.push("the button doesn't switch to it");
       if (document.documentElement.scrollWidth > innerWidth) found.push("the page scrolls sideways");
-      for (const button of document.querySelectorAll(wide ? "#commands button, #styles button" : "#styles button")) {
+      for (const button of document.querySelectorAll(innerWidth > 860 ? "#commands button, #theme" : "#theme")) {
         const { left, top, right, bottom, width } = button.getBoundingClientRect();
-        if (!width || left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) found.push(`"${button.textContent}" is outside`);
+        if (!width || left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) found.push(`"${button.textContent.trim() || button.id}" is outside`);
       }
       return found.join(", ");
-    });
-    if (wrong) report(false, `${size}: ${style}: ${wrong}`);
+    }, theme);
+    report(!wrong, `${size}: ${theme} theme${wrong && `: ${wrong}`}`);
   }
-  report(true, `${size}: looked at ${styles.length} styles`);
   await run("Open K9s");
   await until("K9s opens", () => document.documentElement.classList.contains("k9s"));
   await until("K9s lists the pods", shows, "READY");

@@ -7,18 +7,22 @@
   <meta name="description" content="A small Kubernetes cluster that runs in this browser tab, with kubectl and K9s.">
   <link rel="icon" href="favicon.svg">
   <link rel="stylesheet" href="xterm/xterm.css">
-  <link rel="stylesheet" href="base.css">
-  <link id="style" rel="stylesheet" href="styles/tab.css">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // before the page shows; ?theme=dark links to the dark one
+    try {
+      document.documentElement.dataset.theme =
+        (new URLSearchParams(location.search).get("theme") || localStorage.getItem("k8s-in-a-tab-theme")) === "dark" ? "dark" : "light";
+    } catch {}
+  </script>
 </head>
 <body>
   <header>
-    <h1>k8s-in-a-tab</h1>
-    <p>A small Kubernetes cluster, running in this browser tab.</p>
-    <div id="styles" role="group" aria-label="Style of the page">
-      <button id="style-before" type="button" aria-label="Previous style">‹</button>
-      <select id="style-name" aria-label="Style"></select>
-      <button id="style-next" type="button" aria-label="Next style">›</button>
-    </div>
+    <h1>k8s-in-a-tab <span>demo</span> <i aria-hidden="true">🌊</i></h1>
+    <button id="theme" type="button">
+      <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3h.39a7.5 7.5 0 0 0 7.92 12.45A9 9 0 1 1 12 3Z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M3 12h1M12 3v1M20 12h1M12 20v1M5.6 5.6l.7.7M18.4 5.6l-.7.7M17.7 17.7l.7.7M6.3 17.7l-.7.7"/></svg>
+    </button>
     <a href="https://github.com/lbeckman314/k8s-in-a-tab">GitHub</a>
   </header>
 

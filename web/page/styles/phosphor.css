@@ -1,9 +1,0 @@
-/* A phosphor screen: everything in one green */
-:root { --page: #03110a; --ink: #58f59a; --soft: #37c474; --panel: transparent; --screen: #03110a; --screen-ink: #58f59a; --terminal-only: #58f59a; --btn: transparent; --btn-line: #2a8a54; --btn-hover: #0c3a22; --main: #58f59a; --main-ink: #03110a; --pod: #58f59a; --pod-ink: #03110a; --start: #1c6b40; --start-ink: #d8ffe8; --done: #0f3d25; --done-ink: #58f59a; --fail: #f2ff8a; --bar: #58f59a; --focus: #d8ffe8; --r: 0px; --font: ui-monospace, Menlo, Consolas, monospace; }
-body { font-size: 14.5px; } body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 9; background: repeating-linear-gradient(#0000 0 2px, #00000026 2px 4px), radial-gradient(#0000 75%, #0006); }
-.pod { clip-path: none; font-weight: 700; }
-@media (min-width: 861px) {
-main { grid-template: "screen node" minmax(0, 1fr) "try try" auto / minmax(0, 1fr) 300px; } h2::before { content: "> "; }
-  #screen, #pods, #empty { border: 1px solid #2a8a54; } #node { display: flex; flex-direction: column; } #pods, #empty { flex: 1; max-height: none; }
-  #try h2, .small { display: none; } #commands { display: flex; flex-wrap: wrap; margin: 0; } #commands button { min-height: 36px; padding: .2rem .8rem; } #commands button::before { content: "["; } #commands button::after { content: "]"; }
-}

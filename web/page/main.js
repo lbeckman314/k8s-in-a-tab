@@ -1,7 +1,6 @@
 import { checkSupport, createKernel } from "./unkernel/web.mjs";
 import { Terminal } from "./xterm/xterm.mjs";
 import { FitAddon } from "./xterm/addon-fit.mjs";
-import { setUpStyles, terminalTheme } from "./theme.js";
 import { download, fetchSteadily, get, reloadForIsolation, report, startAfresh, startWorker } from "./machine.js";
 
 const $ = (id) => document.getElementById(id);
@@ -17,6 +16,16 @@ const COMMANDS = [
   ["Run a job", "kubectl replace --force -f job.yaml"],
   ["Clear everything", "kubectl delete -f web.yaml -f job.yaml --ignore-not-found"],
 ];
+
+// The terminal's colours; its ground and text are the page's
+const COLORS = {
+  black: "#1b1f27", red: "#ff6b6b", green: "#4ccf8a", yellow: "#f0c24b", blue: "#6c9bff", magenta: "#d08bff", cyan: "#3fd0d4", white: "#d5dbe6",
+  brightBlack: "#7a8599", brightRed: "#ff8f8f", brightGreen: "#7ce3ab", brightYellow: "#ffd976", brightBlue: "#93b6ff", brightMagenta: "#e0b0ff", brightCyan: "#7ce7ea", brightWhite: "#ffffff",
+};
+function terminalTheme() {
+  const css = getComputedStyle(root), ink = css.getPropertyValue("--screen-ink").trim();
+  return { ...COLORS, background: css.getPropertyValue("--screen").trim(), foreground: ink, cursor: ink, selectionBackground: "#6c9bff66" };
+}
 
 function status(stage, detail = "") {
   if ($("stage").textContent !== stage) $("stage").textContent = stage;
@@ -124,10 +133,19 @@ async function main() {
   term.loadAddon(fit);
   term.open($("terminal"));
   new ResizeObserver(() => fit.fit()).observe($("terminal"));
-  setUpStyles(() => {
+  const label = () => {
+    const to = root.dataset.theme === "dark" ? "light" : "dark";
+    $("theme").title = `Switch to the ${to} theme`;
+    $("theme").setAttribute("aria-label", $("theme").title);
+    return to;
+  };
+  label();
+  $("theme").onclick = () => {
+    root.dataset.theme = label();
+    try { localStorage.setItem("k8s-in-a-tab-theme", root.dataset.theme); } catch {}
+    label();
     term.options.theme = terminalTheme();
-    fit.fit();
-  });
+  };
   const focus = () => touch.matches || term.focus(); // it would open a touch screen's keyboard
 
   const support = await checkSupport().catch(() => null);

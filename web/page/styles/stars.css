@@ -1,9 +1,0 @@
-/* A night sky: pods are the lit bodies in it */
-:root { --page: #070b1f; --soft: #bfc8ea; --panel: transparent; --screen: #0d1330; --btn: transparent; --btn-line: #46528a; --btn-hover: #1c2552; --main: #ffe9b0; --main-ink: #2a1f00; --pod: #ffe9b0; --pod-ink: #2a1f00; --start: #6a78b8; --start-ink: #fff; --done: #8fd3ff; --done-ink: #06283c; --fail: #ff8d6b; --fail-ink: #2b0a00; --bar: #ffe9b0; --focus: #8fd3ff; --r: 22px; --font: "Avenir Next", Avenir, Futura, system-ui, sans-serif; }
-body { background: radial-gradient(circle at 12% 22%, #fff 1px, #0000 1.6px) 0 0 / 210px 190px, radial-gradient(circle at 70% 64%, #cfe0ff 1.2px, #0000 1.8px) 0 0 / 270px 230px, radial-gradient(circle at 42% 82%, #fff9 .8px, #0000 1.4px) 0 0 / 130px 150px, linear-gradient(#070b1f, #1d1b4a 75%, #4b2c63); }
-.pod { clip-path: none; border-radius: 50%; width: 66px; height: 66px; background: radial-gradient(circle at 34% 30%, #fff, var(--pod) 45%); } .pod[data-state="starting"] { background: var(--start); } .pod[data-state="done"] { background: radial-gradient(circle at 34% 30%, #fff, var(--done) 45%); } .pod[data-state="failing"] { background: var(--fail); }
-@media (min-width: 861px) {
-main { grid-template: "node screen" minmax(0, 1fr) "try try" auto / minmax(300px, 34%) minmax(0, 1fr); gap: 18px 24px; padding-inline: 28px; } header { padding-inline: 28px; }
-  #node { display: flex; flex-direction: column; } #pods, #empty { flex: 1; max-height: none; } #pods { grid-template-columns: repeat(auto-fill, 78px); gap: 16px 14px; } #pods li:nth-child(odd) { translate: 0 9px; } #pods li:nth-child(3n) { translate: 5px 0; }
-  #try h2, .small { display: none; } #commands { display: flex; flex-wrap: wrap; justify-content: center; margin: 0; }
-}

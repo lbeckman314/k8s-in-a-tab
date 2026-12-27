@@ -1,9 +1,0 @@
-/* An arcade cabinet: a bezel, neon and big round buttons */
-:root { --page: #1a0b2e; --soft: #d9c6ff; --panel: #0c0518; --screen: #08030f; --screen-ink: #fdf6ff; --btn: #35c9ff; --btn-ink: #04222e; --btn-hover: #7adfff; --main: #ff3d81; --main-ink: #2b0011; --pod: #ffe14a; --pod-ink: #2b2300; --start: #35c9ff; --start-ink: #04222e; --done: #7c4dff; --fail: #ff3d3d; --fail-ink: #2b0000; --bar: #ff3d81; --focus: #ffe14a; --r: 6px; --font: "Trebuchet MS", system-ui, sans-serif; --head: "Press Start 2P", ui-monospace, Menlo, monospace; }
-h1 { color: #ffe14a; text-shadow: 3px 3px 0 #ff3d81; font-weight: 800; } .pod { clip-path: none; border-radius: 50% 50% 8px 8px; }
-@media (min-width: 861px) {
-body { background: linear-gradient(90deg, #ff3d81 0 14px, #ffe14a 14px 22px, #0000 22px calc(100% - 22px), #ffe14a calc(100% - 22px) calc(100% - 14px), #ff3d81 calc(100% - 14px)), #1a0b2e; padding-inline: 36px; } h1 { font-size: 1.8rem; }
-  main { grid-template: "screen node" minmax(0, 1fr) "try try" auto / minmax(0, 1fr) 270px; } #screen { border: 16px solid #2c1650; border-radius: 26px; }
-  #node { display: flex; flex-direction: column; } #pods, #empty { flex: 1; max-height: none; border: 3px solid #7c4dff; }
-  #try h2, .small { display: none; } #commands { grid-template-columns: repeat(7, 1fr); gap: 14px; margin: 0; } #commands button { min-height: 72px; border-radius: 36px; text-align: center; font-weight: 700; font-size: .88rem; line-height: 1.15; box-shadow: 0 6px 0 #0a6d92; margin-bottom: 8px; } #commands .main { box-shadow: 0 6px 0 #951c47; } #commands button:active { translate: 0 6px; box-shadow: none; }
-}

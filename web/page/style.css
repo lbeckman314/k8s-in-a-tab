@@ -1,14 +1,21 @@
-/* What every style shares: how things work, and the whole layout on phones. A
-   style (styles/) sets these variables, and lays out wide screens. */
+/* The look of the nf-ga4gh demo: its colours, buttons and split window */
 :root {
-  --page: #326ce5; --ink: #fff; --soft: #fff; --panel: #2456c4;
-  --screen: #11141b; --screen-ink: #e8ecf4; --terminal: dark; /* or light: the terminal's colours */
-  --btn: var(--panel); --btn-ink: var(--ink); --btn-line: transparent; --btn-hover: #1d49a8;
-  --main: #fff; --main-ink: #1f4fb8;
-  --pod: #fff; --pod-ink: #1f4fb8; --start: #9dbcff; --start-ink: #102655;
-  --done: #17409c; --done-ink: #fff; --fail: #ffd23f; --fail-ink: #1b1600;
-  --bar: #6c9bff; --focus: #ffd23f; --r: 8px;
-  --font: system-ui, -apple-system, "Segoe UI", sans-serif; --head: var(--font);
+  color-scheme: light;
+  --page: #fff; --ink: #160f26; --soft: #545555; --panel: #f6f6f8; --line: #e3e3e6;
+  --screen: #160f26; --screen-ink: #f7f7f7;
+  --btn: transparent; --btn-ink: var(--ink); --btn-line: #cfcfd6; --btn-hover: #e3e3e6;
+  --main: #0dc09d; --main-ink: #160f26; --bar: var(--main); --focus: #087f68;
+  --pod: #0dc09d; --pod-ink: #160f26; --start: #c9f3ea; --start-ink: #0b4a3d;
+  --done: #dcdce2; --done-ink: #160f26; --fail: #ff8a80; --fail-ink: #3d0a05;
+  --r: 4px; --font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; --head: Degular, Inter, system-ui, sans-serif;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #16181b; --ink: #e6e8eb; --soft: #a3acb7; --panel: #1f2327; --line: #2f353c;
+  --screen: #1e1e1e; --screen-ink: #e6e8eb;
+  --btn-line: #3d444d; --btn-hover: #2f353c; --main: #4cc38a; --main-ink: #0b1f16; --focus: #4cc38a;
+  --pod: #4cc38a; --pod-ink: #0b1f16; --start: #24523c; --start-ink: #d9f7e7;
+  --done: #3a414a; --done-ink: #e6e8eb; --fail: #ff8a80; --fail-ink: #3d0a05;
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body { height: 100%; }
@@ -22,13 +29,13 @@ button, select { font: inherit; color: inherit; cursor: pointer; touch-action: m
 :is(button, a, select):focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 [hidden] { display: none !important; }
 
-header { display: flex; align-items: center; gap: 1.2rem; padding: 12px 16px; }
-header p { color: var(--soft); }
-#styles { margin-left: auto; display: flex; align-items: center; gap: 4px; }
-#styles select, #styles button { height: 36px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: var(--r); background: transparent; color: inherit; }
-#styles select { padding: 0 .5rem; max-width: 12rem; }
-#styles option { background: #fff; color: #111; }
-#styles button { width: 36px; padding: 0; }
+header { background: var(--screen); color: var(--screen-ink); display: flex; align-items: center; gap: 1.2rem; padding: 12px 16px; }
+h1 i { font-style: normal; font-size: .9em; }
+h1 span { font: italic 400 1.15em/1 Georgia, "Times New Roman", serif; color: var(--main); }
+#theme { margin-left: auto; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: var(--r); background: transparent; }
+#theme:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+#theme svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+:root[data-theme="dark"] .moon, :root:not([data-theme="dark"]) .sun { display: none; }
 
 main { display: grid; min-height: 0; gap: 16px 24px; padding: 0 16px 16px; grid-template: "screen node" auto "screen try" minmax(0, 1fr) / minmax(0, 1fr) 330px; }
 #screen { grid-area: screen; position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--screen); color: var(--screen-ink); border-radius: var(--r); }
@@ -72,6 +79,20 @@ progress::-moz-progress-bar { background: var(--bar); }
 #commands .main, #commands .main:hover { background: var(--main); color: var(--main-ink); font-weight: 650; }
 .small { font-size: .85rem; color: var(--soft); margin-bottom: .6rem; }
 
+@media (min-width: 861px) {
+  body { grid-template: "head node" auto "screen node" auto "screen try" minmax(0, 1fr) / minmax(0, 1fr) 40%; }
+  header { grid-area: head; padding: 8px 14px; }
+  h1 { font-size: 1rem; }
+  main { display: contents; }
+  #screen { border-radius: 0; }
+  #terminal { margin-top: 6px; }
+  #node, #try { padding: 12px 18px; border-left: 6px solid var(--line); }
+  #node h2 { border-bottom: 1px solid var(--line); padding-bottom: 9px; }
+  #pods { max-height: 34vh; }
+  #commands { display: flex; flex-wrap: wrap; }
+  #commands button { min-height: 36px; padding: .3rem .8rem; font-size: .9rem; }
+}
+
 /* Keys that a touch screen's keyboard doesn't have, and K9s' own */
 #keys, #k9s-keys { display: none; gap: 6px; padding: 6px 8px; overflow-x: auto; }
 #keys button, #k9s-keys button { flex: 1 0 auto; min-width: 40px; min-height: 44px; padding: 0 .6rem; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: min(var(--r), 12px); background: transparent; }
@@ -86,9 +107,8 @@ progress::-moz-progress-bar { background: var(--bar); }
 @media (max-width: 860px) {
   body { height: var(--visible, 100dvh); padding-bottom: env(safe-area-inset-bottom); }
   header { padding: 8px 16px; gap: .8rem; }
-  header p, header a { display: none; }
+  header a { display: none; }
   h1 { font-size: 1.1rem; white-space: nowrap; flex: none; }
-  #styles select { width: 8.5rem; }
   main { gap: 0; padding: 0; grid-template: "screen" minmax(0, 1fr) "node" auto "try" auto / minmax(0, 1fr); }
   #screen { border-radius: 0; }
   #terminal { margin: 10px 4px 4px 10px; }

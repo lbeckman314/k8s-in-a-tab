@@ -1,9 +1,0 @@
-/* Plain: white, thin lines, nothing else */
-:root { --page: #fff; --ink: #111; --soft: #5c5c5c; --panel: #fff; --screen: #fff; --screen-ink: #111; --terminal: light; --btn: #fff; --btn-line: #d4d4d4; --btn-hover: #f2f2f2; --main: #111; --main-ink: #fff; --pod: #e8effd; --pod-ink: #1d3f8f; --start: #f3f3f3; --start-ink: #555; --done: #eee; --done-ink: #555; --fail: #fde3e0; --fail-ink: #8f1d12; --bar: #111; --focus: #326ce5; --r: 6px; }
-h1 { font-weight: 600; font-size: 1.1rem; } #screen { border: 1px solid #d4d4d4; } .pod { clip-path: none; border-radius: 6px; }
-@media (min-width: 861px) {
-header, main { width: min(1120px, 100%); margin-inline: auto; } header { padding-block: 22px 14px; }
-  main { grid-template: "try" auto "screen" minmax(0, 1fr) "node" auto / minmax(0, 1fr); gap: 14px; }
-  #try h2, .small, #node h2 { display: none; } #commands { display: flex; flex-wrap: wrap; margin: 0; } #commands button { min-height: 34px; padding: .2rem .8rem; font-size: .88rem; }
-  #pods, #empty { padding: 4px 0; min-height: 74px; margin: 0; max-height: 20vh; } #empty { place-items: center start; }
-}

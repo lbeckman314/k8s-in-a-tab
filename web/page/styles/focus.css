@@ -1,9 +1,0 @@
-/* The terminal first: all of the window, with the rest in one bar */
-:root { --page: #0f1115; --soft: #a9b1bf; --panel: transparent; --screen: #0f1115; --btn: #232730; --btn-hover: #333946; --main: #e8ecf4; --main-ink: #0f1115; --pod: #7aa2ff; --pod-ink: #0b1533; --start: #3a4a78; --start-ink: #fff; --done: #3b404b; --bar: #7aa2ff; --r: 10px; }
-@media (min-width: 861px) {
-header { padding: 8px 16px 0; font-size: .9rem; } h1 { font-size: 1rem; }
-  main { grid-template: "screen" minmax(0, 1fr) "node" auto "try" auto / minmax(0, 1fr); gap: 0; padding: 0; }
-  #screen { border-radius: 0; } #node { display: flex; align-items: center; gap: 16px; padding: 0 16px; border-top: 1px solid #262b35; } #node h2 { display: none; } #count { order: 2; flex: none; margin: 0; }
-  #pods, #empty { flex: 1; margin: 0; min-height: 76px; padding: 6px 0; } #pods { display: flex; overflow-x: auto; } #empty { place-items: center start; }
-  #try { padding: 0 16px 12px; } #try h2, .small { display: none; } #commands { display: flex; flex-wrap: wrap; margin: 0; } #commands button { min-height: 38px; padding: .3rem 1rem; border-radius: 19px; font-size: .9rem; }
-}

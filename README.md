@@ -5,7 +5,7 @@ controllers, the kubelet, the container runtime, the network and DNS. It is mean
 enough for Linux running in a web page, compiled to WebAssembly by
 [unkernel](https://www.npmjs.com/package/unkernel).
 
-Its web page starts a cluster in a browser tab, with `kubectl` and [K9s](https://k9scli.io) in a
+[Its web page](https://lbeckman314.github.io/k8s-in-a-tab/) starts a cluster in a browser tab, with `kubectl` and [K9s](https://k9scli.io) in a
 terminal: a download of about 10 MB, and about 60 MB more when K9s opens.
 
 > [!WARNING]
@@ -44,8 +44,7 @@ cd web && npm install
 node build.mjs && node site.mjs && node serve.mjs   # then open http://localhost:8080
 ```
 
-`node check.mjs` tries it in Chrome. The page has a menu of styles, each of them a file in
-`web/page/styles`; `?style=material` opens one.
+`node check.mjs` tries it in Chrome.
 
 ## What it does
 

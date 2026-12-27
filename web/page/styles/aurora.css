@@ -1,8 +1,0 @@
-/* Aurora: a night gradient, and panels of frosted glass */
-:root { --page: #0b1230; --soft: #d5def5; --panel: #ffffff1a; --screen: #0a1024; --btn: #ffffff1c; --btn-line: #ffffff30; --btn-hover: #ffffff3a; --main: #fff; --main-ink: #14224d; --pod: #d9fff1; --pod-ink: #0c3b35; --start: #7f95d8; --start-ink: #0a1024; --done: #5fc9b8; --done-ink: #06231f; --fail: #ffb27a; --bar: #7df0c8; --r: 18px; }
-body { background: radial-gradient(60% 70% at 15% 0%, #1fae95, transparent 70%), radial-gradient(55% 60% at 80% 10%, #3559c7, transparent 70%), radial-gradient(70% 60% at 70% 100%, #a13f86, transparent 70%), #0b1230; }
-@media (min-width: 861px) {
-main { grid-template: "node node" auto "screen try" minmax(0, 1fr) / minmax(0, 1fr) 320px; padding: 4px 28px 28px; gap: 18px; } header { padding-inline: 28px; }
-  #node, #try { background: #ffffff1f; border: 1px solid #ffffff38; border-radius: 18px; padding: 14px 18px; } #node { display: grid; grid-template-columns: 190px 1fr; align-items: center; } #pods, #empty { grid-area: 1 / 2 / 4 / 3; background: none; margin: 0; min-height: 80px; padding: 4px; max-height: 22vh; }
-  #screen { border: 1px solid #ffffff38; } #commands { gap: 7px; } #commands button { min-height: 40px; border-radius: 12px; padding-block: .3rem; }
-}
