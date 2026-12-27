@@ -1,16 +1,20 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/base64"
 	"fmt"
+	"io"
 	"math"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,16 +25,20 @@ import (
 )
 
 type running struct {
-	p      M
-	node   string
-	dir    string
-	ip     string
-	stop   chan struct{} // closed when the pod is deleted
-	once   sync.Once
-	grace  int
-	mu     sync.Mutex
-	pids   map[string]int
-	status map[string]M // container -> its status
+	p       M
+	node    string
+	dir     string
+	ip      string
+	stop    chan struct{} // closed when the pod is deleted
+	once    sync.Once
+	grace   int
+	mu      sync.Mutex
+	pids    map[string]int
+	status  map[string]M  // container -> its status
+	late    chan struct{} // closed at the pod's activeDeadlineSeconds
+	timed   sync.Once
+	mounted bool              // its volumes are there
+	sigs    map[string]string // volume -> what its files were made of
 }
 
 var pods = struct {
@@ -48,12 +56,24 @@ func syncPods() {
 		r := pods.m[u]
 		on, known := nodeOf(str(p, "spec", "nodeName"))
 		if r == nil && known && !deleting(p) && !finished(p) {
-			r = &running{p: p, node: str(p, "spec", "nodeName"), dir: dataDir + "/pods/" + u, stop: make(chan struct{}), pids: map[string]int{}, status: map[string]M{}}
+			r = &running{p: p, node: str(p, "spec", "nodeName"), dir: dataDir + "/pods/" + u, stop: make(chan struct{}), late: make(chan struct{}), sigs: map[string]string{}, pids: map[string]int{}, status: map[string]M{}}
 			pods.m[u] = r
 			go r.run()
 			r = nil
 		}
 		pods.Unlock()
+		if r != nil && !deleting(p) && !on.stopped {
+			r.refresh(p)
+			if d, ok := num(p, "spec", "activeDeadlineSeconds"); ok {
+				if t, err := time.Parse(time.RFC3339, str(p, "status", "startTime")); err == nil {
+					if left := time.Until(t.Add(time.Duration(d) * time.Second)); left <= 0 {
+						r.timed.Do(func() { close(r.late) })
+					} else {
+						time.AfterFunc(left, st.kick)
+					}
+				}
+			}
+		}
 		if deleting(p) {
 			if r != nil && on.stopped {
 				continue // nobody there to end it
@@ -82,6 +102,16 @@ func (r *running) ending() bool {
 	}
 }
 
+// over: the pod ran for as long as it may
+func (r *running) over() bool {
+	select {
+	case <-r.late:
+		return true
+	default:
+		return false
+	}
+}
+
 func (r *running) set(f func(s M)) {
 	st.update(res("pods"), ns(r.p), name(r.p), func(o M) (M, error) {
 		if uid(o) != uid(r.p) {
@@ -91,12 +121,16 @@ func (r *running) set(f func(s M)) {
 		f(s)
 		var init, cs A
 		n, _ := nodeOf(r.node)
-		all := !n.down
+		all, begun, todo := !n.down, true, []string{}
 		r.mu.Lock()
 		for _, c := range arr(o, "spec", "initContainers") {
 			if x := r.status[str(c, "name")]; x != nil {
 				init = append(init, clone(x))
+				if numOr(x, 1, "state", "terminated", "exitCode") != 0 && str(c, "restartPolicy") != "Always" {
+					begun, todo = false, append(todo, str(c, "name"))
+				}
 			} else {
+				begun, todo = false, append(todo, str(c, "name"))
 				init = append(init, waiting(c, "PodInitializing"))
 			}
 		}
@@ -104,6 +138,9 @@ func (r *running) set(f func(s M)) {
 			x := r.status[str(c, "name")]
 			if x == nil {
 				x = waiting(c, "ContainerCreating")
+				if !begun {
+					x = waiting(c, "PodInitializing")
+				}
 			}
 			all = all && boolean(x, "ready")
 			cs = append(cs, clone(x))
@@ -114,7 +151,11 @@ func (r *running) set(f func(s M)) {
 		}
 		s["containerStatuses"] = cs
 		ph := str(s, "phase")
-		setConditions(o, condition("PodScheduled", true, ""), condition("Initialized", ph != "Pending", ""), condition("ContainersReady", all && ph == "Running", ""), condition("Ready", all && ph == "Running", ""))
+		ready := condition("Initialized", begun, "")
+		if !begun {
+			ready["reason"], ready["message"] = "ContainersNotInitialized", fmt.Sprintf("containers with incomplete status: %v", todo)
+		}
+		setConditions(o, condition("PodScheduled", true, ""), ready, condition("ContainersReady", all && ph == "Running", ""), condition("Ready", all && ph == "Running", ""))
 		return o, nil
 	})
 }
@@ -129,7 +170,6 @@ func (r *running) run() {
 	st.update(res("pods"), ns(r.p), name(r.p), func(o M) (M, error) {
 		set(o, stamp(), "status", "startTime")
 		set(o, n.ip(), "status", "hostIP")
-		set(o, qos(o), "status", "qosClass")
 		return o, nil
 	})
 	ip := n.ip()
@@ -162,6 +202,9 @@ func (r *running) run() {
 		case <-time.After(time.Second):
 		}
 	}
+	r.mu.Lock()
+	r.mounted = true
+	r.mu.Unlock()
 	policy := str(r.p, "spec", "restartPolicy")
 	side := sync.WaitGroup{}
 	quit := make(chan struct{})
@@ -181,13 +224,10 @@ func (r *running) run() {
 		if code := r.container(c, vols, p, nil, nil); code != 0 {
 			close(quit)
 			side.Wait()
-			if !r.ending() {
-				r.set(func(s M) { s["phase"] = "Failed" })
-			}
+			r.finish(false)
 			return
 		}
 	}
-	r.set(func(s M) { s["phase"] = "Running" })
 	codes := make(chan int)
 	cs := arr(r.p, "spec", "containers")
 	for _, c := range cs {
@@ -199,22 +239,46 @@ func (r *running) run() {
 	}
 	close(quit)
 	side.Wait()
-	if !r.ending() {
-		r.set(func(s M) { s["phase"] = map[bool]string{false: "Succeeded", true: "Failed"}[bad] })
+	r.finish(!bad)
+}
+func (r *running) finish(ok bool) {
+	if r.ending() {
+		return
 	}
+	r.set(func(s M) {
+		s["phase"] = map[bool]string{true: "Succeeded", false: "Failed"}[ok]
+		if r.over() {
+			s["phase"], s["reason"], s["message"] = "Failed", "DeadlineExceeded", "Pod was active on the node longer than the specified deadline"
+		}
+	})
 }
 func (r *running) fail(why string, err error) {
 	record(r.p, "Pod", "Warning", why, err.Error())
 	r.set(func(s M) { s["phase"], s["reason"], s["message"] = "Failed", why, err.Error() })
 }
 func qos(o M) string {
-	q := "BestEffort"
-	for _, c := range arr(o, "spec", "containers") {
-		if len(obj(c, "resources", "requests"))+len(obj(c, "resources", "limits")) > 0 {
-			q = "Burstable"
+	any, all := false, true
+	for _, l := range []string{"initContainers", "containers"} {
+		for _, c := range arr(o, "spec", l) {
+			for _, k := range []string{"cpu", "memory"} {
+				q, m := quantity(or2(get(c, "resources", "requests", k))), quantity(or2(get(c, "resources", "limits", k)))
+				any = any || q > 0 || m > 0
+				all = all && m > 0 && q == m
+			}
 		}
 	}
-	return q
+	if !any {
+		return "BestEffort"
+	} else if all {
+		return "Guaranteed"
+	}
+	return "Burstable"
+}
+func or2(v any) any {
+	if v == nil {
+		return 0
+	}
+	return v
 }
 
 // clean keeps the logs until the pod is deleted.
@@ -222,7 +286,7 @@ func (r *running) clean() {
 	if r.ip != "" && !boolean(r.p, "spec", "hostNetwork") {
 		dropNetwork(r.dir+"/net", r.ip)
 	}
-	fs, _ := filepath.Glob(r.dir + "/mnt/*")
+	fs, _ := filepath.Glob(r.dir + "/vol/*") // those in memory
 	for _, f := range fs {
 		unix.Unmount(f, unix.MNT_DETACH)
 	}
@@ -254,56 +318,9 @@ func dropVolume(p string) {
 func (r *running) volumes() (map[string]string, error) {
 	out := map[string]string{}
 	n := ns(r.p)
-	fsg, hasG := num(r.p, "spec", "securityContext", "fsGroup")
 	for _, v := range arr(r.p, "spec", "volumes") {
 		nm := str(v, "name")
 		d := r.dir + "/vol/" + nm
-		write := func(o M, items A, mode int) error {
-			get1 := func(k string) ([]byte, bool) {
-				if s, ok := get(o, "data", k).(string); ok {
-					if str(o, "kind") == "Secret" {
-						b, _ := base64.StdEncoding.DecodeString(s)
-						return b, true
-					}
-					return []byte(s), true
-				}
-				if s, ok := get(o, "binaryData", k).(string); ok {
-					b, _ := base64.StdEncoding.DecodeString(s)
-					return b, true
-				}
-				return nil, false
-			}
-			if len(items) == 0 {
-				for _, f := range []string{"data", "binaryData"} {
-					for k := range obj(o, f) {
-						items = append(items, M{"key": k, "path": k})
-					}
-				}
-			}
-			for _, i := range items {
-				b, ok := get1(str(i, "key"))
-				if !ok {
-					return fmt.Errorf("%s has no key %q", name(o), str(i, "key"))
-				}
-				putFile(filepath.Join(d, filepath.Clean("/"+str(i, "path"))), b, numOr(i, mode, "mode"))
-			}
-			return nil
-		}
-		source := func(kind, plural, nm string, x any, mode int) error {
-			o := st.get(res(plural), n, nm)
-			if o == nil {
-				if boolean(x, "optional") {
-					return nil
-				}
-				return fmt.Errorf("%s %q not found", kind, nm)
-			}
-			return write(o, arr(x, "items"), mode)
-		}
-		down := func(x any, mode int) {
-			for _, i := range arr(x, "items") {
-				putFile(filepath.Join(d, filepath.Clean("/"+str(i, "path"))), []byte(r.field(str(i, "fieldRef", "fieldPath"), true)), numOr(i, mode, "mode"))
-			}
-		}
 		if h := obj(v, "hostPath"); h != nil {
 			d = str(h, "path")
 			if t := str(h, "type"); t == "DirectoryOrCreate" {
@@ -315,8 +332,13 @@ func (r *running) volumes() (map[string]string, error) {
 			out[nm] = d
 			continue
 		}
-		var err error
+		files, _, err := r.files(r.p, v)
 		switch {
+		case err != nil:
+			return nil, err
+		case files != nil:
+			os.MkdirAll(d, 0o755)
+			writeFiles(d, files)
 		case get(v, "persistentVolumeClaim") != nil:
 			c := st.get(res("persistentvolumeclaims"), n, str(v, "persistentVolumeClaim", "claimName"))
 			pv := st.get(res("persistentvolumes"), "", str(c, "spec", "volumeName"))
@@ -328,54 +350,22 @@ func (r *running) volumes() (map[string]string, error) {
 				os.MkdirAll(d, 0o777)
 				os.Chmod(d, 0o777)
 			}
-		case get(v, "configMap") != nil:
-			os.MkdirAll(d, 0o755)
-			err = source("configmap", "configmaps", str(v, "configMap", "name"), get(v, "configMap"), numOr(v, 0o644, "configMap", "defaultMode"))
-		case get(v, "secret") != nil:
-			os.MkdirAll(d, 0o755)
-			err = source("secret", "secrets", str(v, "secret", "secretName"), get(v, "secret"), numOr(v, 0o644, "secret", "defaultMode"))
-		case get(v, "downwardAPI") != nil:
-			os.MkdirAll(d, 0o755)
-			down(get(v, "downwardAPI"), numOr(v, 0o644, "downwardAPI", "defaultMode"))
-		case get(v, "projected") != nil:
-			os.MkdirAll(d, 0o755)
-			mode := numOr(v, 0o644, "projected", "defaultMode")
-			for _, s := range arr(v, "projected", "sources") {
-				if x := get(s, "configMap"); x != nil && err == nil {
-					err = source("configmap", "configmaps", str(x, "name"), x, mode)
-				}
-				if x := get(s, "secret"); x != nil && err == nil {
-					err = source("secret", "secrets", str(x, "name"), x, mode)
-				}
-				if x := get(s, "downwardAPI"); x != nil {
-					down(x, mode)
-				}
-				if x := get(s, "serviceAccountToken"); x != nil {
-					var aud A
-					if s := str(x, "audience"); s != "" {
-						aud = A{s}
+		default: // emptyDir
+			if _, e := os.Stat(d); e != nil {
+				os.MkdirAll(d, 0o777)
+				if str(v, "emptyDir", "medium") == "Memory" {
+					data := "mode=0777"
+					if l := get(v, "emptyDir", "sizeLimit"); l != nil {
+						data += fmt.Sprintf(",size=%d", int(quantity(l)))
 					}
-					putFile(d+"/"+str(x, "path"), []byte(podToken(r.p, aud)), mode)
+					if err := unix.Mount("tmpfs", d, "tmpfs", unix.MS_NOSUID|unix.MS_NODEV, data); err != nil {
+						return nil, err
+					}
 				}
+				os.Chmod(d, 0o777)
 			}
-		default: // emptyDir, also with medium Memory
-			os.MkdirAll(d, 0o777)
-			os.Chmod(d, 0o777)
 		}
-		if err != nil {
-			return nil, err
-		}
-		if hasG {
-			filepath.WalkDir(d, func(p string, e os.DirEntry, err error) error {
-				if err == nil {
-					unix.Lchown(p, -1, fsg)
-					if e.IsDir() {
-						os.Chmod(p, 0o2777)
-					}
-				}
-				return nil
-			})
-		}
+		r.giveGroup(d)
 		out[nm] = d
 	}
 	d := r.dir + "/vol/.token"
@@ -385,31 +375,210 @@ func (r *running) volumes() (map[string]string, error) {
 	out[".token"] = d
 	return out, nil
 }
+
+// giveGroup makes a volume belong to the fsGroup of the pod.
+func (r *running) giveGroup(d string) {
+	fsg, ok := num(r.p, "spec", "securityContext", "fsGroup")
+	if !ok {
+		return
+	}
+	filepath.WalkDir(d, func(p string, e os.DirEntry, err error) error {
+		if err == nil {
+			unix.Lchown(p, -1, fsg)
+			if e.IsDir() {
+				os.Chmod(p, 0o2777)
+			}
+		}
+		return nil
+	})
+}
+
+type file struct {
+	data []byte // nil: a token, which stays as it is once it is there
+	mode int
+	aud  A
+	p    M
+}
+
+// files are what a volume has of config maps, secrets, the pod itself or its tokens, by path; nil if it is
+// another kind of volume. The string changes with them.
+func (r *running) files(p M, v any) (map[string]file, string, error) {
+	out, sig := map[string]file{}, ""
+	at := func(i any) string { return filepath.Clean("/" + str(i, "path")) }
+	source := func(kind, plural, nm string, x any, mode int) error {
+		o := st.get(res(plural), ns(p), nm)
+		sig += plural + "/" + nm + "@" + str(o, "metadata", "resourceVersion") + " "
+		if o == nil {
+			if boolean(x, "optional") {
+				return nil
+			}
+			return fmt.Errorf("%s %q not found", kind, nm)
+		}
+		items := arr(x, "items")
+		if len(items) == 0 {
+			for _, f := range []string{"data", "binaryData"} {
+				for k := range obj(o, f) {
+					items = append(items, M{"key": k, "path": k})
+				}
+			}
+		}
+		for _, i := range items {
+			var b []byte
+			k := str(i, "key")
+			if s, ok := get(o, "data", k).(string); ok && plural == "configmaps" {
+				b = []byte(s)
+			} else if ok {
+				b, _ = base64.StdEncoding.DecodeString(s)
+			} else if s, ok := get(o, "binaryData", k).(string); ok {
+				b, _ = base64.StdEncoding.DecodeString(s)
+			} else if boolean(x, "optional") {
+				continue
+			} else {
+				return fmt.Errorf("%s has no key %q", name(o), k)
+			}
+			out[at(i)] = file{data: append([]byte{}, b...), mode: numOr(i, mode, "mode")}
+		}
+		return nil
+	}
+	down := func(x any, mode int) {
+		for _, i := range arr(x, "items") {
+			var s string
+			if f := obj(i, "resourceFieldRef"); f != nil {
+				s = r.resource(nil, f)
+			} else {
+				s = r.field(p, str(i, "fieldRef", "fieldPath"))
+			}
+			sig += s + " "
+			out[at(i)] = file{data: []byte(s), mode: numOr(i, mode, "mode")}
+		}
+	}
+	var err error
+	if x := get(v, "configMap"); x != nil {
+		err = source("configmap", "configmaps", str(x, "name"), x, numOr(x, 0o644, "defaultMode"))
+	} else if x := get(v, "secret"); x != nil {
+		err = source("secret", "secrets", str(x, "secretName"), x, numOr(x, 0o644, "defaultMode"))
+	} else if x := get(v, "downwardAPI"); x != nil {
+		down(x, numOr(x, 0o644, "defaultMode"))
+	} else if x := get(v, "projected"); x != nil {
+		mode := numOr(x, 0o644, "defaultMode")
+		for _, s := range arr(x, "sources") {
+			if x := get(s, "configMap"); x != nil && err == nil {
+				err = source("configmap", "configmaps", str(x, "name"), x, mode)
+			}
+			if x := get(s, "secret"); x != nil && err == nil {
+				err = source("secret", "secrets", str(x, "name"), x, mode)
+			}
+			if x := get(s, "downwardAPI"); x != nil {
+				down(x, mode)
+			}
+			if x := get(s, "serviceAccountToken"); x != nil {
+				var aud A
+				if s := str(x, "audience"); s != "" {
+					aud = A{s}
+				}
+				out[at(x)] = file{mode: mode, aud: aud, p: p}
+			}
+		}
+	} else {
+		return nil, "", nil
+	}
+	return out, sig, err
+}
+
+// writeFiles leaves just these files in a volume. Each is replaced as a whole, so nobody reads half of one.
+func writeFiles(d string, files map[string]file) {
+	filepath.WalkDir(d, func(p string, e os.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			if _, ok := files[strings.TrimPrefix(p, d)]; !ok {
+				os.Remove(p)
+			}
+		}
+		return nil
+	})
+	for at, f := range files {
+		p := d + at
+		old, err := os.ReadFile(p)
+		if f.data == nil {
+			if err == nil {
+				continue
+			}
+			f.data = []byte(podToken(f.p, f.aud))
+		} else if err == nil && bytes.Equal(old, f.data) {
+			continue
+		}
+		putFile(p+"..new", f.data, f.mode)
+		os.Rename(p+"..new", p)
+	}
+}
+
+// refresh brings the files in a running pod's volumes up to date.
+func (r *running) refresh(p M) {
+	r.mu.Lock()
+	mounted := r.mounted
+	r.mu.Unlock()
+	if !mounted {
+		return
+	}
+	for _, v := range arr(p, "spec", "volumes") {
+		files, sig, err := r.files(p, v)
+		if files == nil || err != nil || r.sigs[str(v, "name")] == sig {
+			continue
+		}
+		d := r.dir + "/vol/" + str(v, "name")
+		writeFiles(d, files)
+		r.giveGroup(d)
+		r.sigs[str(v, "name")] = sig
+	}
+}
 func putFile(p string, b []byte, mode int) {
 	os.MkdirAll(filepath.Dir(p), 0o755)
 	os.WriteFile(p, b, 0o644)
 	os.Chmod(p, os.FileMode(mode))
 }
-func (r *running) field(f string, file bool) string {
+func (r *running) field(p M, f string) string {
 	switch f {
 	case "metadata.labels", "metadata.annotations":
 		var s []string
-		for k, v := range obj(r.p, strings.Split(f, ".")...) {
+		for k, v := range obj(p, strings.Split(f, ".")...) {
 			s = append(s, fmt.Sprintf("%s=%q", k, v))
 		}
+		sort.Strings(s)
 		return strings.Join(s, "\n")
 	case "status.podIP", "status.podIPs":
 		return r.ip
 	case "status.hostIP", "status.hostIPs":
-		return str(r.p, "status", "hostIP")
+		return str(p, "status", "hostIP")
 	}
 	if i := strings.Index(f, "['"); i > 0 {
-		return str(r.p, append(strings.Split(f[:i], "."), strings.Trim(f[i:], "[]'"))...)
+		return str(p, append(strings.Split(f[:i], "."), strings.Trim(f[i:], "[]'"))...)
 	}
-	if v := get(r.p, strings.Split(f, ".")...); v != nil {
+	if v := get(p, strings.Split(f, ".")...); v != nil {
 		return fmt.Sprint(v)
 	}
 	return ""
+}
+
+// resource is a request or limit of a container, or what the node has if there is no limit, in the unit asked for.
+func (r *running) resource(c M, ref any) string {
+	if nm := str(ref, "containerName"); nm != "" {
+		for _, l := range []string{"initContainers", "containers"} {
+			for _, x := range arr(r.p, "spec", l) {
+				if str(x, "name") == nm {
+					c = x.(M)
+				}
+			}
+		}
+	}
+	kind, what, _ := strings.Cut(str(ref, "resource"), ".")
+	v := get(c, "resources", kind, what)
+	if v == nil && kind == "limits" {
+		v = get(st.get(res("nodes"), "", r.node), "status", "allocatable", what)
+	}
+	unit := quantity(ref.(M)["divisor"])
+	if unit <= 0 {
+		unit = 1
+	}
+	return strconv.Itoa(int(math.Ceil(quantity(v)/unit - 1e-9)))
 }
 
 func (r *running) env(c M, img *image) ([]string, error) {
@@ -421,6 +590,14 @@ func (r *running) env(c M, img *image) ([]string, error) {
 				k := strings.ToUpper(strings.ReplaceAll(name(s), "-", "_"))
 				pt := strconv.Itoa(numOr(arr(s, "spec", "ports")[0], 0, "port"))
 				vals[k+"_SERVICE_HOST"], vals[k+"_SERVICE_PORT"], vals[k+"_PORT"] = ip, pt, "tcp://"+ip+":"+pt
+				for _, q := range arr(s, "spec", "ports") {
+					pt, proto := strconv.Itoa(numOr(q, 0, "port")), strings.ToLower(or(str(q, "protocol"), "TCP"))
+					if nm := str(q, "name"); nm != "" {
+						vals[k+"_SERVICE_PORT_"+strings.ToUpper(strings.ReplaceAll(nm, "-", "_"))] = pt
+					}
+					one := k + "_PORT_" + pt + "_" + strings.ToUpper(proto)
+					vals[one], vals[one+"_PROTO"], vals[one+"_PORT"], vals[one+"_ADDR"] = proto+"://"+ip+":"+pt, proto, pt, ip
+				}
 			}
 		}
 	}
@@ -459,9 +636,9 @@ func (r *running) env(c M, img *image) ([]string, error) {
 		k := str(e, "name")
 		switch {
 		case get(e, "valueFrom", "fieldRef") != nil:
-			vals[k] = r.field(str(e, "valueFrom", "fieldRef", "fieldPath"), false)
+			vals[k] = r.field(r.p, str(e, "valueFrom", "fieldRef", "fieldPath"))
 		case get(e, "valueFrom", "resourceFieldRef") != nil:
-			vals[k] = strconv.Itoa(int(quantity(get(c, "resources", strings.SplitN(str(e, "valueFrom", "resourceFieldRef", "resource"), ".", 2)[0], str(e, "valueFrom", "resourceFieldRef", "resource")[7:]))))
+			vals[k] = r.resource(c, get(e, "valueFrom", "resourceFieldRef"))
 		case get(e, "valueFrom") != nil:
 			for f, plural := range map[string]string{"configMapKeyRef": "configmaps", "secretKeyRef": "secrets"} {
 				if x := get(e, "valueFrom", f); x != nil {
@@ -532,6 +709,9 @@ func (r *running) cgroup(c M) string {
 	return d
 }
 
+// notYet is an error that can go away: the container waits for it.
+type notYet struct{ error }
+
 func (r *running) spec(c M, vols map[string]string, n int) (*spec, error) {
 	img, err := getImage(str(c, "image"))
 	if err != nil {
@@ -539,7 +719,7 @@ func (r *running) spec(c M, vols map[string]string, n int) (*spec, error) {
 	}
 	env, err := r.env(c, img)
 	if err != nil {
-		return nil, err
+		return nil, notYet{err}
 	}
 	vals := map[string]string{}
 	for _, e := range env {
@@ -598,6 +778,8 @@ func (r *running) spec(c M, vols map[string]string, n int) (*spec, error) {
 			*l = append(*l, x.(string))
 		}
 	}
+	putFile(w+"/said", nil, 0o666)
+	s.Mounts = append(s.Mounts, mount{From: w + "/said", To: or(str(c, "terminationMessagePath"), "/dev/termination-log")})
 	for _, m := range arr(c, "volumeMounts") {
 		from := vols[str(m, "name")]
 		if from == "" {
@@ -606,6 +788,9 @@ func (r *running) spec(c M, vols map[string]string, n int) (*spec, error) {
 		sub := str(m, "subPath")
 		if x := str(m, "subPathExpr"); x != "" {
 			sub = expand(x, vals)
+			if filepath.IsAbs(sub) || slices.Contains(strings.Split(sub, "/"), "..") {
+				return nil, notYet{fmt.Errorf("subPathExpr %q must be a relative path without '..'", sub)}
+			}
 		}
 		if sub != "" {
 			root, err := os.OpenRoot(from) // a subPath stays inside of its volume
@@ -628,14 +813,47 @@ func (r *running) spec(c M, vols map[string]string, n int) (*spec, error) {
 	if get(r.p, "spec", "automountServiceAccountToken") != false && get(sa, "automountServiceAccountToken") != false {
 		s.Mounts = append(s.Mounts, mount{From: vols[".token"], To: "/var/run/secrets/kubernetes.io/serviceaccount", RO: true})
 	}
-	s.EtcHosts = "127.0.0.1\tlocalhost\n::1\tlocalhost\n" + r.ip + "\t" + s.Host + "\n"
-	for _, a := range arr(r.p, "spec", "hostAliases") {
-		s.EtcHosts += str(a, "ip") + "\t" + strings.Join(list(arr(a, "hostnames")), " ") + "\n"
+	if boolean(r.p, "spec", "hostNetwork") {
+		b, _ := os.ReadFile("/etc/hosts")
+		s.EtcHosts = string(b)
+	} else {
+		at := s.Host
+		if sub := str(r.p, "spec", "subdomain"); sub != "" {
+			at = s.Host + "." + sub + "." + ns(r.p) + ".svc.cluster.local\t" + s.Host
+		}
+		s.EtcHosts = "# Kubernetes-managed hosts file.\n127.0.0.1\tlocalhost\n::1\tlocalhost ip6-localhost ip6-loopback\n" + r.ip + "\t" + at + "\n"
+	}
+	if as := arr(r.p, "spec", "hostAliases"); len(as) > 0 {
+		s.EtcHosts += "\n# Entries added by HostAliases.\n"
+		for _, a := range as {
+			s.EtcHosts += str(a, "ip") + "\t" + strings.Join(list(arr(a, "hostnames")), "\t") + "\n"
+		}
 	}
 	s.Resolv = "nameserver " + dnsIP + "\nsearch " + ns(r.p) + ".svc.cluster.local svc.cluster.local cluster.local\noptions ndots:5\n"
-	if str(r.p, "spec", "dnsPolicy") == "Default" {
+	if p := str(r.p, "spec", "dnsPolicy"); p == "Default" || p == "ClusterFirst" && boolean(r.p, "spec", "hostNetwork") {
 		b, _ := os.ReadFile("/etc/resolv.conf")
 		s.Resolv = string(b)
+	} else if p == "None" {
+		s.Resolv = ""
+	}
+	if c := obj(r.p, "spec", "dnsConfig"); c != nil {
+		for _, x := range list(arr(c, "nameservers")) {
+			s.Resolv += "nameserver " + x + "\n"
+		}
+		if x := list(arr(c, "searches")); x != nil {
+			if base, old, ok := strings.Cut(s.Resolv, "search "); ok { // one line has them all
+				had, rest, _ := strings.Cut(old, "\n")
+				s.Resolv, x = base+rest, append(strings.Fields(had), x...)
+			}
+			s.Resolv += "search " + strings.Join(x, " ") + "\n"
+		}
+		for _, o := range arr(c, "options") {
+			s.Resolv += "options " + str(o, "name")
+			if v := str(o, "value"); v != "" {
+				s.Resolv += ":" + v
+			}
+			s.Resolv += "\n"
+		}
 	}
 	return s, nil
 }
@@ -643,7 +861,10 @@ func (r *running) spec(c M, vols map[string]string, n int) (*spec, error) {
 // container runs one container, again and again if its policy says so, and returns the last exit code.
 func (r *running) container(c M, vols map[string]string, policy string, up, quit chan struct{}) int {
 	nm := str(c, "name")
-	upped := false
+	upped, isInit := false, false
+	for _, x := range arr(r.p, "spec", "initContainers") {
+		isInit = isInit || str(x, "name") == nm
+	}
 	isUp := func() {
 		if up != nil && !upped {
 			upped = true
@@ -659,7 +880,11 @@ func (r *running) container(c M, vols map[string]string, policy string, up, quit
 		}
 		r.status[nm] = x
 		r.mu.Unlock()
-		r.set(func(M) {})
+		r.set(func(s M) {
+			if !isInit && (state["running"] != nil || last != nil) && str(s, "phase") == "Pending" {
+				s["phase"] = "Running"
+			}
+		})
 	}
 	var last M
 	wait := time.Second
@@ -691,11 +916,13 @@ func (r *running) container(c M, vols map[string]string, policy string, up, quit
 				err = fmt.Errorf("failed to start the container %q: %w", nm, err)
 			}
 		}
-		code, why := 0, "Completed"
+		code, why, said := 0, "Completed", ""
 		if err != nil {
 			reason := "CreateContainerError"
 			if strings.HasPrefix(err.Error(), "no image") {
 				reason = "ErrImageNeverPull"
+			} else if _, ok := err.(notYet); ok {
+				reason = "CreateContainerConfigError"
 			}
 			record(r.p, "Pod", "Warning", "Failed", err.Error())
 			put(M{"waiting": M{"reason": reason, "message": err.Error()}}, false, n, last)
@@ -703,6 +930,8 @@ func (r *running) container(c M, vols map[string]string, policy string, up, quit
 			if reason != "CreateContainerError" { // it can be there later
 				select {
 				case <-time.After(3 * time.Second):
+				case <-r.late:
+					return 137
 				case <-r.stop:
 					return 137
 				}
@@ -718,12 +947,10 @@ func (r *running) container(c M, vols map[string]string, policy string, up, quit
 			r.mu.Unlock()
 			state := M{"running": M{"startedAt": from}}
 			hasProbe := get(c, "readinessProbe") != nil || get(c, "startupProbe") != nil
-			put(state, !hasProbe, n, last)
-			isUp()
 			exited := make(chan struct{})
 			ctx, cancel := context.WithCancel(context.Background())
 			kill := make(chan string, 4)
-			go r.probe(ctx, c, func(ok bool) { put(state, ok, n, last) }, kill)
+			go func() { cmd.Wait(); cancel(); close(exited) }()
 			go func() {
 				grace := time.Duration(numOr(r.p, 30, "spec", "terminationGracePeriodSeconds")) * time.Second
 				select {
@@ -731,11 +958,14 @@ func (r *running) container(c M, vols map[string]string, policy string, up, quit
 					return
 				case <-kill:
 				case <-quit:
+				case <-r.late:
 				case <-r.stop:
 					grace = time.Duration(r.grace) * time.Second
 				}
-				if h := get(c, "lifecycle", "preStop", "exec"); h != nil && grace > 0 {
-					r.exec(ctx, nm, arr(h, "command"))
+				if h := obj(c, "lifecycle", "preStop"); h != nil && grace > 0 {
+					hc, done := context.WithTimeout(ctx, grace)
+					r.try(hc, c, h)
+					done()
 				}
 				if grace > 0 {
 					syscall.Kill(cmd.Process.Pid, syscall.SIGTERM)
@@ -746,9 +976,14 @@ func (r *running) container(c M, vols map[string]string, policy string, up, quit
 					syscall.Kill(cmd.Process.Pid, syscall.SIGKILL)
 				}
 			}()
-			cmd.Wait()
-			close(exited)
-			cancel()
+			if h := obj(c, "lifecycle", "postStart"); h != nil && !r.try(ctx, c, h) && ctx.Err() == nil {
+				record(r.p, "Pod", "Warning", "FailedPostStartHook", "PostStartHook failed")
+				kill <- "postStart"
+			}
+			put(state, !hasProbe, n, last)
+			isUp()
+			go r.probe(ctx, c, func(ok bool) { put(state, ok, n, last) }, kill)
+			<-exited
 			ws := cmd.ProcessState.Sys().(syscall.WaitStatus)
 			code = ws.ExitStatus()
 			if ws.Signaled() {
@@ -765,13 +1000,22 @@ func (r *running) container(c M, vols map[string]string, policy string, up, quit
 			r.mu.Unlock()
 		}
 		if s != nil { // the container's own files go with it
+			b, _ := os.ReadFile(s.Work + "/said")
+			if len(b) == 0 && code != 0 && str(c, "terminationMessagePolicy") == "FallbackToLogsOnError" {
+				b, _ = os.ReadFile(fmt.Sprintf("%s/%s.%d", dir, nm, n))
+				b = b[max(0, len(b)-2048):]
+			}
+			said = string(b[:min(len(b), 4096)])
 			os.RemoveAll(s.Work)
 		}
 		end := M{"terminated": M{"exitCode": code, "reason": why, "startedAt": from, "finishedAt": stamp(), "containerID": fmt.Sprintf("mini://%s-%s-%d", uid(r.p), nm, n)}}
 		if err != nil {
-			end["terminated"].(M)["message"] = err.Error()
+			said = err.Error()
 		}
-		stopped := r.ending()
+		if said != "" {
+			end["terminated"].(M)["message"] = said
+		}
+		stopped := r.ending() || r.over()
 		if quit != nil {
 			select {
 			case <-quit:
@@ -780,7 +1024,7 @@ func (r *running) container(c M, vols map[string]string, policy string, up, quit
 			}
 		}
 		if stopped || policy == "Never" || policy == "OnFailure" && code == 0 {
-			put(end, false, n, last)
+			put(end, isInit && code == 0, n, last)
 			return code
 		}
 		last = end
@@ -791,6 +1035,9 @@ func (r *running) container(c M, vols map[string]string, policy string, up, quit
 		put(M{"waiting": M{"reason": "CrashLoopBackOff", "message": fmt.Sprintf("back-off %s restarting failed container", wait)}}, false, n+1, last)
 		select {
 		case <-time.After(wait):
+		case <-r.late:
+			put(end, false, n, nil)
+			return code
 		case <-r.stop:
 			put(end, false, n, nil)
 			return code
@@ -849,6 +1096,73 @@ func (r *running) spec2(c M) (*spec, error) {
 	return r.spec(c, map[string]string{".token": "/"}, 999)
 }
 
+// try does what a probe or a hook says, in the pod's network: an HTTP request, a connection, a command or a wait.
+func (r *running) try(tc context.Context, c, p M) bool {
+	pt := func(x any) string {
+		if s := str(x, "port"); s != "" {
+			for _, q := range arr(c, "ports") {
+				if str(q, "name") == s {
+					return strconv.Itoa(numOr(q, 0, "containerPort"))
+				}
+			}
+			return s
+		}
+		return strconv.Itoa(numOr(x, 0, "port"))
+	}
+	if h := get(p, "httpGet"); h != nil {
+		q, err := http.NewRequestWithContext(tc, "GET", strings.ToLower(or(str(h, "scheme"), "http"))+"://"+net.JoinHostPort(or(str(h, "host"), r.ip), pt(h))+or(str(h, "path"), "/"), nil)
+		if err != nil {
+			return false
+		}
+		for _, x := range arr(h, "httpHeaders") {
+			q.Header.Set(str(x, "name"), str(x, "value"))
+		}
+		a, err := probeHTTP.Do(q)
+		if err != nil {
+			return false
+		}
+		a.Body.Close()
+		return a.StatusCode < 400
+	}
+	if h := get(p, "tcpSocket"); h != nil {
+		var d net.Dialer
+		n, err := d.DialContext(tc, "tcp", net.JoinHostPort(r.ip, pt(h)))
+		if err == nil {
+			n.Close()
+		}
+		return err == nil
+	}
+	if h := get(p, "exec"); h != nil {
+		return r.exec(tc, str(c, "name"), arr(h, "command")) == nil
+	}
+	if h := get(p, "grpc"); h != nil { // grpc.health.v1.Health/Check: a message is a byte, its length, and its fields
+		var ask []byte
+		if s := str(h, "service"); s != "" {
+			ask = append([]byte{10, byte(len(s))}, s...)
+		}
+		q, err := http.NewRequestWithContext(tc, "POST", "http://"+net.JoinHostPort(r.ip, pt(h))+"/grpc.health.v1.Health/Check", bytes.NewReader(append([]byte{0, 0, 0, 0, byte(len(ask))}, ask...)))
+		if err != nil {
+			return false
+		}
+		q.Header.Set("Content-Type", "application/grpc")
+		q.Header.Set("TE", "trailers")
+		a, err := probeGRPC.Do(q)
+		if err != nil {
+			return false
+		}
+		defer a.Body.Close()
+		b, err := io.ReadAll(io.LimitReader(a.Body, 100))
+		return err == nil && bytes.Equal(b, []byte{0, 0, 0, 0, 2, 8, 1}) // status: SERVING
+	}
+	if h := get(p, "sleep"); h != nil {
+		select {
+		case <-time.After(time.Duration(numOr(h, 0, "seconds")) * time.Second):
+		case <-tc.Done():
+		}
+	}
+	return true
+}
+
 func (r *running) probe(ctx context.Context, c M, ready func(bool), kill chan string) {
 	try := func(p M) bool {
 		t := time.Duration(numOr(p, 1, "timeoutSeconds")) * time.Second
@@ -857,44 +1171,7 @@ func (r *running) probe(ctx context.Context, c M, ready func(bool), kill chan st
 		}
 		tc, cancel := context.WithTimeout(ctx, t)
 		defer cancel()
-		pt := func(x any) string {
-			if s := str(x, "port"); s != "" {
-				for _, q := range arr(c, "ports") {
-					if str(q, "name") == s {
-						return strconv.Itoa(numOr(q, 0, "containerPort"))
-					}
-				}
-				return s
-			}
-			return strconv.Itoa(numOr(x, 0, "port"))
-		}
-		if h := get(p, "httpGet"); h != nil {
-			q, err := http.NewRequestWithContext(tc, "GET", strings.ToLower(or(str(h, "scheme"), "http"))+"://"+net.JoinHostPort(or(str(h, "host"), r.ip), pt(h))+or(str(h, "path"), "/"), nil)
-			if err != nil {
-				return false
-			}
-			for _, x := range arr(h, "httpHeaders") {
-				q.Header.Set(str(x, "name"), str(x, "value"))
-			}
-			a, err := probeHTTP.Do(q)
-			if err != nil {
-				return false
-			}
-			a.Body.Close()
-			return a.StatusCode < 400
-		}
-		if h := get(p, "tcpSocket"); h != nil {
-			var d net.Dialer
-			n, err := d.DialContext(tc, "tcp", net.JoinHostPort(r.ip, pt(h)))
-			if err == nil {
-				n.Close()
-			}
-			return err == nil
-		}
-		if h := get(p, "exec"); h != nil {
-			return r.exec(tc, str(c, "name"), arr(h, "command")) == nil
-		}
-		return true
+		return r.try(tc, c, p)
 	}
 	loop := func(p M, f func(ok bool, fails int) bool) {
 		select {
@@ -963,4 +1240,9 @@ func (r *running) probe(ctx context.Context, c M, ready func(bool), kill chan st
 	}
 }
 
+var probeGRPC = &http.Client{Transport: func() *http.Transport {
+	t := &http.Transport{DisableKeepAlives: true, Protocols: new(http.Protocols)}
+	t.Protocols.SetUnencryptedHTTP2(true)
+	return t
+}()}
 var probeHTTP = &http.Client{Transport: &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}

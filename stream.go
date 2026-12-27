@@ -9,8 +9,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
+	"net"
 	"net/http"
+	"net/http/httputil"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -77,15 +81,35 @@ func podLogs(w http.ResponseWriter, r *http.Request, n, nm string) {
 	if t, err := strconv.Atoi(q.Get("tailLines")); err == nil {
 		tail(f, t)
 	}
-	w.Header().Set("Content-Type", "text/plain")
-	w.WriteHeader(200)
-	fl := w.(http.Flusher)
+	var out io.Writer = w
+	left := int64(math.MaxInt64)
+	if l, err := strconv.ParseInt(q.Get("limitBytes"), 10, 64); err == nil && l > 0 {
+		left = l
+	}
+	flush := func() {}
+	if proto := protocol(r, "binary.k8s.io"); proto != "" {
+		ws, conn, err := upgrade(w, r, proto)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		defer conn.Close()
+		defer ws.write(8, []byte{3, 232})
+		out = frames{ws}
+	} else {
+		w.Header().Set("Content-Type", "text/plain")
+		w.WriteHeader(200)
+		flush = w.(http.Flusher).Flush
+	}
 	for {
 		run.mu.Lock()
 		alive := run.pids[c] != 0 && numOr(run.status[c], 0, "restartCount") == at
 		run.mu.Unlock()
-		io.Copy(w, f)
-		fl.Flush()
+		l, err := io.Copy(out, io.LimitReader(f, left))
+		if left -= l; err != nil || left == 0 {
+			return
+		}
+		flush()
 		if q.Get("follow") != "true" || !alive || r.Context().Err() != nil {
 			return
 		}
@@ -177,6 +201,119 @@ func (s *socket) write(op byte, b []byte) error {
 }
 func (s *socket) channel(c byte, b []byte) error { return s.write(2, append([]byte{c}, b...)) }
 
+// frames writes each piece as a message.
+type frames struct{ *socket }
+
+func (f frames) Write(b []byte) (int, error) {
+	for at := 0; at < len(b); at += 30000 {
+		if err := f.write(2, b[at:min(at+30000, len(b))]); err != nil {
+			return at, err
+		}
+	}
+	return len(b), nil
+}
+
+// protocol is the first of these that the client's WebSocket speaks.
+func protocol(r *http.Request, ours ...string) string {
+	for _, o := range ours {
+		for _, x := range strings.Split(strings.Join(r.Header.Values("Sec-Websocket-Protocol"), ","), ",") {
+			if strings.TrimSpace(x) == o {
+				return o
+			}
+		}
+	}
+	return ""
+}
+func upgrade(w http.ResponseWriter, r *http.Request, proto string) (*socket, net.Conn, error) {
+	conn, rw, err := w.(http.Hijacker).Hijack()
+	if err != nil {
+		return nil, nil, err
+	}
+	k := sha1.Sum([]byte(r.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
+	fmt.Fprintf(conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\nSec-WebSocket-Protocol: %s\r\n\r\n", base64.StdEncoding.EncodeToString(k[:]), proto)
+	return &socket{r: rw.Reader, w: conn}, conn, nil
+}
+
+var rooted = regexp.MustCompile(`((?:href|src|action)\s*=\s*["'])/([^/"'])`)
+
+// forward passes a request on to a pod or a service: NAME, NAME:PORT or SCHEME:NAME:PORT, and what comes after /proxy.
+func forward(w http.ResponseWriter, r *http.Request, n, plural, nm, path string) {
+	scheme, port := "http", ""
+	if f := strings.Split(nm, ":"); len(f) == 3 {
+		scheme, nm, port = or(f[0], "http"), f[1], f[2]
+	} else if len(f) == 2 {
+		nm, port = f[0], f[1]
+	}
+	if err := authorize(who(r), access{verb: verbOf(r, nm, "proxy"), resource: plural + "/proxy", ns: n, name: nm}); err != nil {
+		fail(w, err)
+		return
+	}
+	o := st.get(res(plural), n, nm)
+	if o == nil {
+		fail(w, notFound(res(plural), nm))
+		return
+	}
+	ip := str(o, "status", "podIP")
+	var ports A
+	if plural == "pods" {
+		for _, c := range arr(o, "spec", "containers") {
+			ports = append(ports, arr(c, "ports")...)
+		}
+		if port == "" {
+			port = strconv.Itoa(numOr(first(ports), 80, "containerPort"))
+		}
+	} else { // straight to a pod, as the service would
+		sub := first(arr(st.get(res("endpoints"), n, nm), "subsets"))
+		ip = str(first(arr(sub, "addresses")), "ip")
+		for i, p := range arr(o, "spec", "ports") {
+			if port == "" || port == str(p, "name") || port == strconv.Itoa(numOr(p, 0, "port")) {
+				if ps := arr(sub, "ports"); i < len(ps) {
+					port = strconv.Itoa(numOr(ps[i], 0, "port"))
+				}
+				break
+			}
+		}
+	}
+	if ip == "" {
+		fail(w, &apiErr{503, "ServiceUnavailable", fmt.Sprintf("no endpoints available for %q", nm)})
+		return
+	}
+	if path == "" && !strings.HasSuffix(r.URL.Path, "/") && (r.Method == "GET" || r.Method == "HEAD") { // so that relative links work
+		to := r.URL.Path + "/"
+		if r.URL.RawQuery != "" {
+			to += "?" + r.URL.RawQuery
+		}
+		w.Header().Set("Location", to)
+		w.WriteHeader(301)
+		return
+	}
+	if strings.HasSuffix(r.URL.Path, "/") && path != "" {
+		path += "/"
+	}
+	prefix := strings.TrimSuffix(strings.TrimSuffix(r.URL.Path, "/"), "/"+strings.Trim(path, "/"))
+	links := func(a *http.Response) error { // the page's own links lead through here too
+		if l := a.Header.Get("Location"); strings.HasPrefix(l, "/") {
+			a.Header.Set("Location", prefix+l)
+		}
+		if !strings.HasPrefix(a.Header.Get("Content-Type"), "text/html") || a.Header.Get("Content-Encoding") != "" {
+			return nil
+		}
+		b, err := io.ReadAll(a.Body)
+		a.Body.Close()
+		b = rooted.ReplaceAll(b, []byte("${1}"+prefix+"/${2}"))
+		a.Body, a.ContentLength = io.NopCloser(bytes.NewReader(b)), int64(len(b))
+		a.Header.Set("Content-Length", strconv.Itoa(len(b)))
+		return err
+	}
+	(&httputil.ReverseProxy{ModifyResponse: links, Transport: probeHTTP.Transport, FlushInterval: -1, Rewrite: func(q *httputil.ProxyRequest) {
+		q.Out.URL.Scheme, q.Out.URL.Host, q.Out.URL.Path, q.Out.URL.RawPath, q.Out.Host = scheme, net.JoinHostPort(ip, port), "/"+path, "", ""
+		q.Out.Header.Del("Accept-Encoding")
+		q.Out.Header.Del("Authorization") // the pod isn't told who asks
+	}, ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+		fail(w, &apiErr{503, "ServiceUnavailable", "error trying to reach the pod: " + err.Error()})
+	}}).ServeHTTP(w, r)
+}
+
 func podExec(w http.ResponseWriter, r *http.Request, n, nm string) {
 	run, p := findPod(n, nm)
 	if run == nil {
@@ -184,12 +321,7 @@ func podExec(w http.ResponseWriter, r *http.Request, n, nm string) {
 		return
 	}
 	q := r.URL.Query()
-	var proto string
-	for _, x := range strings.Split(strings.Join(r.Header.Values("Sec-Websocket-Protocol"), ","), ",") {
-		if x = strings.TrimSpace(x); (x == "v5.channel.k8s.io" || x == "v4.channel.k8s.io") && proto != "v5.channel.k8s.io" {
-			proto = x
-		}
-	}
+	proto := protocol(r, "v5.channel.k8s.io", "v4.channel.k8s.io", "channel.k8s.io")
 	if proto == "" {
 		fail(w, bad("exec needs a WebSocket"))
 		return
@@ -208,15 +340,12 @@ func podExec(w http.ResponseWriter, r *http.Request, n, nm string) {
 		return
 	}
 	tty := q.Get("tty") == "true"
-	conn, rw, err := w.(http.Hijacker).Hijack()
+	ws, conn, err := upgrade(w, r, proto)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	defer conn.Close()
-	k := sha1.Sum([]byte(r.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
-	fmt.Fprintf(conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\nSec-WebSocket-Protocol: %s\r\n\r\n", base64.StdEncoding.EncodeToString(k[:]), proto)
-	ws := &socket{r: rw.Reader, w: conn}
 	done := func(err error) {
 		v := M{"metadata": M{}, "status": "Success"}
 		if err != nil {
@@ -227,7 +356,11 @@ func podExec(w http.ResponseWriter, r *http.Request, n, nm string) {
 			}
 		}
 		b, _ := json.Marshal(v)
-		ws.channel(3, b)
+		if proto != "channel.k8s.io" { // the first version has no status
+			ws.channel(3, b)
+		} else if err != nil {
+			ws.channel(3, []byte(err.Error()))
+		}
 		ws.write(8, []byte{3, 232})
 	}
 	s.TTY = tty

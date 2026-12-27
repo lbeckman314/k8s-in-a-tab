@@ -1,0 +1,53 @@
+# Kubernetes' conformance tests that conformance.sh leaves out, as regular expressions, and why.
+# Of the 424 it runs those that are left.
+
+# not in this cluster: webhooks, other API servers, custom resources in protobuf, policies on requests
+AdmissionWebhook
+AdmissionPolicy
+Aggregator
+CustomResource
+AggregatedDiscovery
+Discovery should
+FieldValidation
+Table transformation should return a 406
+SubjectReview API
+priority and fairness
+Certificates API
+RuntimeClass
+ServiceCIDR
+CSI
+VolumeAttachment
+# quotas and limit ranges are kept, but not enforced
+ResourceQuota
+LimitRange
+exceeded quota
+# not yet: jobs by index or with policies, controlled overlaps of cron jobs
+backoffLimitPerIndex
+maxFailedIndexes
+successPolicy
+podFailurePolicy
+pod failure policy
+completion indexes
+CronJob should (replace|schedule multiple)
+# not yet: rollouts by parts
+proportional scaling
+canary updates
+evicted statefulset
+Statefulset Status endpoints
+# not yet: kubectl debug, times of log lines, host ports, kernel settings
+Ephemeral Containers
+filter logs
+HostPort
+Sysctls
+# not yet: details of service accounts, events and namespaces
+IssuerDiscovery
+opting out of API token automount
+mount an API token into pods
+kube-root-ca.crt exist
+Events API should ensure that an event
+OrderedNamespaceDeletion
+# needs two nodes, or a cluster to itself, or many minutes
+at least two untainted
+\[(Serial|Slow|Disruptive)\]
+Probing container should .not. be restarted
+volume subpath with (absolute path|backticks)

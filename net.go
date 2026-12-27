@@ -1,14 +1,18 @@
 package main
 
 import (
+	"encoding/binary"
 	"fmt"
 	"io"
 	"net"
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
+	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/vishvananda/netlink"
@@ -200,19 +204,20 @@ func syncNetwork() {
 			svcIPs[ip] = true
 		}
 		for i, p := range arr(s, "spec", "ports") {
-			if str(p, "protocol") != "TCP" {
+			proto := strings.ToLower(or(str(p, "protocol"), "TCP"))
+			if proto != "tcp" && proto != "udp" {
 				continue
 			}
 			k := key(ns(s), name(s))
-			want[fmt.Sprintf("%s:%d", ip, numOr(p, 0, "port"))] = &proxy{svc: k, n: i}
+			want[fmt.Sprintf("%s/%s:%d", proto, ip, numOr(p, 0, "port"))] = &proxy{svc: k, n: i}
 			if np, ok := num(p, "nodePort"); ok {
-				want[fmt.Sprintf("0.0.0.0:%d", np)] = &proxy{svc: k, n: i}
+				want[fmt.Sprintf("%s/0.0.0.0:%d", proto, np)] = &proxy{svc: k, n: i}
 			}
 		}
 	}
 	for a, p := range proxies {
 		if w := want[a]; w == nil || w.svc != p.svc || w.n != p.n {
-			p.l.Close()
+			p.close()
 			delete(proxies, a)
 		}
 	}
@@ -226,7 +231,18 @@ func syncNetwork() {
 		if proxies[a] != nil {
 			continue
 		}
-		l, err := net.Listen("tcp4", a)
+		proto, at, _ := strings.Cut(a, "/")
+		if proto == "udp" {
+			u, err := net.ListenPacket("udp4", at)
+			if err != nil {
+				continue
+			}
+			p.u = u
+			proxies[a] = p
+			go p.runUDP()
+			continue
+		}
+		l, err := net.Listen("tcp4", at)
 		if err != nil {
 			continue
 		}
@@ -238,6 +254,100 @@ func syncNetwork() {
 
 var turn uint32
 
+// backend is the pod that a client's connection goes to: each in turn, or always the same if the service says so.
+func (p *proxy) backend(from net.Addr) string {
+	n, nm, _ := strings.Cut(p.svc, "/")
+	s := st.get(res("services"), n, nm)
+	ports := arr(s, "spec", "ports")
+	if p.n >= len(ports) {
+		return ""
+	}
+	var to []string
+	for _, e := range st.list(res("endpointslices"), n) {
+		if str(e, "metadata", "labels", "kubernetes.io/service-name") != nm {
+			continue
+		}
+		for _, q := range arr(e, "ports") {
+			if str(q, "name") != str(ports[p.n], "name") || or(str(q, "protocol"), "TCP") != or(str(ports[p.n], "protocol"), "TCP") {
+				continue
+			}
+			for _, x := range arr(e, "endpoints") {
+				if get(x, "conditions", "ready") != false {
+					for _, ip := range arr(x, "addresses") {
+						to = append(to, fmt.Sprintf("%s:%d", ip, numOr(q, 0, "port")))
+					}
+				}
+			}
+		}
+	}
+	if len(to) == 0 {
+		return ""
+	}
+	if str(s, "spec", "sessionAffinity") == "ClientIP" {
+		ip, _, _ := net.SplitHostPort(from.String())
+		sort.Strings(to)
+		var h uint32
+		for _, c := range ip {
+			h = h*31 + uint32(c)
+		}
+		return to[int(h%uint32(len(to)))]
+	}
+	return to[int(atomic.AddUint32(&turn, 1))%len(to)]
+}
+
+func (p *proxy) close() {
+	if p.l != nil {
+		p.l.Close()
+	}
+	if p.u != nil {
+		p.u.Close()
+	}
+}
+
+// runUDP keeps a connection to a pod for each client, until nothing came for a while.
+func (p *proxy) runUDP() {
+	var mu sync.Mutex
+	open := map[string]net.Conn{}
+	buf := make([]byte, 65535)
+	for {
+		n, from, err := p.u.ReadFrom(buf)
+		if err != nil {
+			return
+		}
+		mu.Lock()
+		c := open[from.String()]
+		mu.Unlock()
+		if c == nil {
+			to := p.backend(from)
+			if to == "" {
+				continue
+			}
+			if c, err = net.Dial("udp4", to); err != nil {
+				continue
+			}
+			mu.Lock()
+			open[from.String()] = c
+			mu.Unlock()
+			go func() {
+				b := make([]byte, 65535)
+				for {
+					c.SetReadDeadline(time.Now().Add(30 * time.Second))
+					n, err := c.Read(b)
+					if err != nil {
+						break
+					}
+					p.u.WriteTo(b[:n], from)
+				}
+				c.Close()
+				mu.Lock()
+				delete(open, from.String())
+				mu.Unlock()
+			}()
+		}
+		c.Write(buf[:n])
+	}
+}
+
 func (p *proxy) run() {
 	for {
 		c, err := p.l.Accept()
@@ -246,19 +356,14 @@ func (p *proxy) run() {
 		}
 		go func() {
 			defer c.Close()
-			n, nm, _ := strings.Cut(p.svc, "/")
-			e := st.get(res("endpoints"), n, nm)
-			sub, _ := first(arr(e, "subsets")).(M)
-			ads := arr(sub, "addresses")
-			pt := arr(sub, "ports")
-			if len(ads) == 0 || len(pt) <= p.n {
+			to := p.backend(c.RemoteAddr())
+			if to == "" {
 				if t, ok := c.(*net.TCPConn); ok {
 					t.SetLinger(0)
 				}
 				return
 			}
-			turn++
-			b, err := net.DialTimeout("tcp4", fmt.Sprintf("%s:%d", str(ads[int(turn)%len(ads)], "ip"), numOr(pt[p.n], 0, "port")), 5*time.Second)
+			b, err := net.DialTimeout("tcp4", to, 5*time.Second)
 			if err != nil {
 				return
 			}
@@ -290,6 +395,35 @@ func serveDNS() {
 			}
 		}
 	}
+	if l, err := net.Listen("tcp4", dnsIP+":53"); err == nil {
+		go func() {
+			for {
+				c, err := l.Accept()
+				if err != nil {
+					return
+				}
+				go func() { // each message has its length before it
+					defer c.Close()
+					for {
+						c.SetDeadline(time.Now().Add(10 * time.Second))
+						var n uint16
+						if binary.Read(c, binary.BigEndian, &n) != nil {
+							return
+						}
+						q := make([]byte, n)
+						if _, err := io.ReadFull(c, q); err != nil {
+							return
+						}
+						a := answer(q, up)
+						if a == nil {
+							return
+						}
+						c.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(a))), a...))
+					}
+				}()
+			}
+		}()
+	}
 	buf := make([]byte, 1500)
 	for {
 		n, from, err := u.ReadFrom(buf)
@@ -316,7 +450,8 @@ func answer(q []byte, up string) []byte {
 	}
 	nm := strings.ToLower(strings.TrimSuffix(x.Name.String(), "."))
 	base, in := strings.CutSuffix(nm, ".cluster.local")
-	if !in {
+	back := x.Type == dnsmessage.TypePTR && strings.HasSuffix(nm, ".in-addr.arpa") && strings.HasSuffix(nm, ".10.in-addr.arpa")
+	if !in && !back {
 		if up != "" && up != dnsIP {
 			if c, err := net.DialTimeout("udp4", up+":53", time.Second); err == nil {
 				defer c.Close()
@@ -331,34 +466,94 @@ func answer(q []byte, up string) []byte {
 		h.RCode = dnsmessage.RCodeServerFailure
 	}
 	var found []string
+	var srv []dnsmessage.SRVResource
+	alias, ptr := "", ""
 	f := strings.Split(base, ".")
 	if in && len(f) >= 3 && f[len(f)-1] == "svc" {
 		n, s := f[len(f)-2], f[len(f)-3]
 		if o := st.get(res("services"), n, s); o != nil {
-			if ip := str(o, "spec", "clusterIP"); ip != "None" && ip != "" && len(f) == 3 {
+			ip := str(o, "spec", "clusterIP")
+			ported := len(f) == 5 && strings.HasPrefix(f[0], "_") && strings.HasPrefix(f[1], "_") // _port._protocol
+			add := func(target string) {
+				for _, p := range arr(o, "spec", "ports") {
+					if "_"+str(p, "name") == f[0] && "_"+strings.ToLower(str(p, "protocol")) == f[1] {
+						if t, err := dnsmessage.NewName(target + "."); err == nil {
+							srv = append(srv, dnsmessage.SRVResource{Weight: 100, Port: uint16(numOr(p, 0, "port")), Target: t})
+						}
+					}
+				}
+			}
+			full := s + "." + n + ".svc.cluster.local"
+			if str(o, "spec", "type") == "ExternalName" {
+				alias = str(o, "spec", "externalName")
+			} else if ip != "None" && ip != "" && len(f) == 3 {
 				found = append(found, ip)
+			} else if ip != "None" && ported {
+				add(full)
 			} else {
 				for _, pd := range st.list(res("pods"), n) {
-					if str(pd, "status", "podIP") != "" && matchLabels(selectorString(obj(o, "spec", "selector")), obj(pd, "metadata", "labels")) && (len(f) == 3 || f[0] == name(pd)) {
+					if str(pd, "status", "podIP") == "" || len(obj(o, "spec", "selector")) == 0 || !matchLabels(selectorString(obj(o, "spec", "selector")), obj(pd, "metadata", "labels")) {
+						continue
+					}
+					if !ready(pd) && !boolean(o, "spec", "publishNotReadyAddresses") {
+						continue
+					}
+					if ported {
+						add(hostname(pd) + "." + full)
+					} else if len(f) == 3 || f[0] == hostname(pd) {
 						found = append(found, str(pd, "status", "podIP"))
 					}
 				}
 			}
 		}
+	} else if in && len(f) == 3 && f[2] == "pod" { // 10-42-0-7.namespace.pod
+		if ip := net.ParseIP(strings.ReplaceAll(f[0], "-", ".")); ip != nil {
+			found = append(found, ip.String())
+		}
+	} else if back {
+		d := strings.Split(strings.TrimSuffix(nm, ".in-addr.arpa"), ".")
+		slices.Reverse(d)
+		ip := strings.Join(d, ".")
+		for _, o := range st.list(res("services"), "") {
+			if str(o, "spec", "clusterIP") == ip {
+				ptr = name(o) + "." + ns(o) + ".svc.cluster.local"
+			}
+		}
+		for _, o := range st.list(res("pods"), "") {
+			if str(o, "status", "podIP") == ip && !boolean(o, "spec", "hostNetwork") {
+				ptr = strings.ReplaceAll(ip, ".", "-") + "." + ns(o) + ".pod.cluster.local"
+				if sub := str(o, "spec", "subdomain"); sub != "" {
+					ptr = hostname(o) + "." + sub + "." + ns(o) + ".svc.cluster.local"
+				}
+			}
+		}
 	}
-	if in && found == nil {
+	if (in || back) && found == nil && srv == nil && alias == "" && ptr == "" {
 		h.RCode = dnsmessage.RCodeNameError
 	}
 	h.Response, h.Authoritative, h.RecursionAvailable = true, in, true
 	b := dnsmessage.NewBuilder(nil, h)
+	b.EnableCompression()
 	b.StartQuestions()
 	b.Question(x)
 	b.StartAnswers()
+	head := dnsmessage.ResourceHeader{Name: x.Name, Class: dnsmessage.ClassINET, TTL: 5}
+	if t, err := dnsmessage.NewName(alias + "."); err == nil && alias != "" {
+		b.CNAMEResource(head, dnsmessage.CNAMEResource{CNAME: t})
+	}
+	if t, err := dnsmessage.NewName(ptr + "."); err == nil && ptr != "" {
+		b.PTRResource(head, dnsmessage.PTRResource{PTR: t})
+	}
+	if x.Type == dnsmessage.TypeSRV || x.Type == dnsmessage.TypeALL {
+		for _, s := range srv {
+			b.SRVResource(head, s)
+		}
+	}
 	if x.Type == dnsmessage.TypeA || x.Type == dnsmessage.TypeALL {
 		for _, ip := range found {
 			var a dnsmessage.AResource
 			copy(a.A[:], net.ParseIP(ip).To4())
-			b.AResource(dnsmessage.ResourceHeader{Name: x.Name, Class: dnsmessage.ClassINET, TTL: 5}, a)
+			b.AResource(head, a)
 		}
 	}
 	r, _ := b.Finish()

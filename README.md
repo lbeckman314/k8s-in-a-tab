@@ -65,6 +65,7 @@ node build.mjs && node site.mjs && node serve.mjs   # then open http://localhost
   `kubectl annotate node worker-1 k8s-in-a-tab/stopped=true` stops one: its pods are frozen and cut off, the cluster
   notices after 4 seconds, and replaces them 10 seconds later (40 seconds and 5 minutes in Kubernetes).
 - `kubectl top`, from the containers' control groups (`metrics.k8s.io`).
+- Passes most of [Kubernetes' own conformance tests](#kubernetes-conformance-tests).
 - Runs [TESK](https://github.com/elixir-cloud-aai/TESK), and [K9s](https://k9scli.io).
 
 ## What it doesn't do yet
@@ -80,7 +81,14 @@ node build.mjs && node site.mjs && node serve.mjs   # then open http://localhost
 | `kubectl attach`, and `kubectl run -i` | Refused; `kubectl logs` and `kubectl exec -it` work |
 | Nodes on other machines | No: all nodes share one Linux, its CPU and its memory |
 
-It has not been through Kubernetes' conformance tests.
+## Kubernetes' conformance tests
+
+`test/conformance.sh` runs [Kubernetes' own conformance tests](https://www.cncf.io/training/certification/software-conformance/),
+those of 1.34, against the cluster in a container on Linux, not in a browser. 261 of the 424 run,
+and all of them pass: pods, volumes, networking, workloads, `kubectl` and more.
+[`test/conformance-skip.txt`](test/conformance-skip.txt) lists the others, and why each is left out: most need
+something that this cluster doesn't have, such as admission webhooks, or two nodes. So this isn't a certified
+Kubernetes, and doesn't aim to be one: the tests are there to find what would surprise you.
 
 ## Your own images
 

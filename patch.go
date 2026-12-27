@@ -109,6 +109,7 @@ func strategic(o, p any, field string) any {
 			return clone(pt)
 		}
 		out := append(A{}, ol...)
+		var added A // they go first, as in Kubernetes
 		for _, x := range pt {
 			if get(x, "$patch") == "replace" {
 				var all A
@@ -133,10 +134,10 @@ func strategic(o, p any, field string) any {
 			case at >= 0:
 				out[at] = strategic(clone(out[at]), x, "")
 			default:
-				out = append(out, strategic(M{}, x, ""))
+				added = append(added, strategic(M{}, x, ""))
 			}
 		}
-		return out
+		return append(added, out...)
 	}
 	return p
 }

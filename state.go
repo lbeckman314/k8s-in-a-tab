@@ -29,7 +29,7 @@ type saved struct {
 
 // kept: what isn't made anew by the controllers, or at each start
 func kept(rs *Res, o M) bool {
-	return !rs.is("events") && !rs.is("endpoints") && !rs.is("endpointslices") && !rs.is("leases") && !deleting(o) &&
+	return !rs.is("events") && !(rs.is("endpoints") && arr(o, "metadata", "ownerReferences") != nil) && !rs.is("endpointslices") && !rs.is("leases") && !deleting(o) &&
 		!(rs.is("configmaps") && name(o) == "kube-root-ca.crt") && str(o, "metadata", "labels", "kubernetes.io/bootstrapping") == ""
 }
 
@@ -194,7 +194,7 @@ func put(rs *Res, list []M) {
 			delete(o, "status")
 		}
 		if rs.is("pods") && !finished(o) {
-			o["status"] = M{"phase": "Pending"}
+			o["status"] = M{"phase": "Pending", "qosClass": qos(o)}
 		}
 		st.rv++
 		set(o, strconv.Itoa(st.rv), "metadata", "resourceVersion")

@@ -95,7 +95,8 @@ func main() {
 	addNodes(*workers)
 	create(res("storageclasses"), M{"metadata": M{"name": "local", "annotations": M{"storageclass.kubernetes.io/is-default-class": "true"}}, "provisioner": "mini/local", "reclaimPolicy": "Delete", "volumeBindingMode": "Immediate"}, false)
 	create(res("services"), M{"metadata": M{"name": "kubernetes", "namespace": "default"}, "spec": M{"clusterIP": apiIP, "ports": A{M{"name": "https", "port": 443, "targetPort": 6443}}}}, false)
-	create(res("services"), M{"metadata": M{"name": "kube-dns", "namespace": "kube-system"}, "spec": M{"clusterIP": dnsIP, "ports": A{M{"name": "dns", "port": 53, "protocol": "UDP"}}}}, false)
+	create(res("services"), M{"metadata": M{"name": "kube-dns", "namespace": "kube-system"}, "spec": M{"clusterIP": dnsIP, "ports": A{M{"name": "dns", "port": 53, "protocol": "UDP"}, M{"name": "dns-tcp", "port": 53, "protocol": "TCP"}}}}, false)
+	create(res("endpoints"), M{"metadata": M{"name": "kubernetes", "namespace": "default"}, "subsets": A{M{"addresses": A{M{"ip": apiIP}}, "ports": A{M{"name": "https", "port": 443, "protocol": "TCP"}}}}}, false)
 	go serveDNS()
 	go sampler()
 	srv := &http.Server{Handler: http.HandlerFunc(handle), TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, NextProtos: []string{"h2", "http/1.1"}}}

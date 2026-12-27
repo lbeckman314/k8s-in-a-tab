@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,7 +19,7 @@ func defaults(rs *Res, o M) {
 	switch rs.Plural {
 	case "pods":
 		podDefaults(obj(o, "spec"))
-		def(o, M{"phase": "Pending"}, "status")
+		def(o, M{"phase": "Pending", "qosClass": qos(o)}, "status")
 	case "jobs":
 		def(o, 1, "spec", "parallelism")
 		if get(o, "spec", "completions") == nil {
@@ -27,7 +28,7 @@ func defaults(rs *Res, o M) {
 		def(o, 6, "spec", "backoffLimit")
 		def(o, M{}, "status")
 		podDefaults(obj(o, "spec", "template", "spec"))
-	case "deployments", "replicasets", "statefulsets", "daemonsets":
+	case "deployments", "replicasets", "statefulsets", "daemonsets", "replicationcontrollers":
 		if !rs.is("daemonsets") {
 			def(o, 1, "spec", "replicas")
 		}
@@ -35,19 +36,21 @@ func defaults(rs *Res, o M) {
 		podDefaults(obj(o, "spec", "template", "spec"))
 	case "services":
 		def(o, "ClusterIP", "spec", "type")
-		def(o, M{"loadBalancer": M{}}, "status")
-		if t := str(o, "spec", "type"); t != "ExternalName" && get(o, "spec", "clusterIP") == nil {
-			set(o, freeServiceIP(), "spec", "clusterIP")
-			set(o, A{get(o, "spec", "clusterIP")}, "spec", "clusterIPs")
+		def(o, "None", "spec", "sessionAffinity")
+		if str(o, "spec", "sessionAffinity") == "ClientIP" {
+			def(o, 10800, "spec", "sessionAffinityConfig", "clientIP", "timeoutSeconds")
 		}
-		for i, p := range arr(o, "spec", "ports") {
+		if str(o, "spec", "type") != "ExternalName" {
+			def(o, "Cluster", "spec", "internalTrafficPolicy")
+			def(o, A{"IPv4"}, "spec", "ipFamilies")
+			def(o, "SingleStack", "spec", "ipFamilyPolicy")
+		}
+		def(o, M{"loadBalancer": M{}}, "status")
+		for _, p := range arr(o, "spec", "ports") {
 			p := p.(M)
 			def(p, "TCP", "protocol")
 			if v := get(p, "targetPort"); v == nil || v == "" || numOr(p, 1, "targetPort") == 0 {
 				p["targetPort"] = p["port"]
-			}
-			if t := str(o, "spec", "type"); (t == "NodePort" || t == "LoadBalancer") && get(p, "nodePort") == nil {
-				p["nodePort"] = 30000 + (int(time.Now().UnixMilli())+i)%2700
 			}
 		}
 	case "secrets":
@@ -78,18 +81,63 @@ func podDefaults(s M) {
 		for _, c := range arr(s, l) {
 			def(c.(M), "IfNotPresent", "imagePullPolicy")
 			def(c.(M), M{}, "resources")
+			def(c.(M), "/dev/termination-log", "terminationMessagePath")
+			def(c.(M), "File", "terminationMessagePolicy")
+			for _, k := range []string{"livenessProbe", "readinessProbe", "startupProbe"} {
+				p, _ := get(c, k).(M)
+				if p == nil {
+					continue
+				}
+				for f, n := range map[string]int{"periodSeconds": 10, "timeoutSeconds": 1, "successThreshold": 1, "failureThreshold": 3} {
+					if numOr(p, 0, f) == 0 { // clients in Go send 0 for what isn't set
+						p[f] = n
+					}
+				}
+			}
+			for k, v := range obj(c, "resources", "limits") {
+				def(c.(M), v, "resources", "requests", k)
+			}
 		}
 	}
 }
-func freeServiceIP() string {
-	used := map[string]bool{}
-	for _, s := range st.list(res("services"), "") {
-		used[str(s, "spec", "clusterIP")] = true
-	}
-	for i := 10; ; i++ {
-		if ip := fmt.Sprintf("10.96.%d.%d", i/250, i%250+1); !used[ip] {
-			return ip
+
+// allot gives a service the address and node ports that its type needs, and takes away the others. It is told of
+// all services, as the store can be locked.
+func allot(o M, all []M) {
+	ips, nps := map[string]bool{}, map[int]bool{}
+	for _, s := range all {
+		ips[str(s, "spec", "clusterIP")] = true
+		for _, p := range arr(s, "spec", "ports") {
+			nps[numOr(p, 0, "nodePort")] = true
 		}
+	}
+	t := str(o, "spec", "type")
+	if t == "ExternalName" {
+		delete(obj(o, "spec"), "clusterIP")
+		delete(obj(o, "spec"), "clusterIPs")
+	} else {
+		for i := 10; str(o, "spec", "clusterIP") == ""; i++ {
+			if ip := fmt.Sprintf("10.96.%d.%d", i/250, i%250+1); !ips[ip] {
+				set(o, ip, "spec", "clusterIP")
+			}
+		}
+		set(o, A{get(o, "spec", "clusterIP")}, "spec", "clusterIPs")
+	}
+	at := int(time.Now().UnixMilli()) % 2700
+	mine := map[string]any{} // the same port for each protocol
+	for _, p := range arr(o, "spec", "ports") {
+		p, k := p.(M), fmt.Sprint(get(p, "port"))
+		if t != "NodePort" && t != "LoadBalancer" {
+			delete(p, "nodePort")
+		} else if numOr(p, 0, "nodePort") == 0 && mine[k] != nil {
+			p["nodePort"] = mine[k]
+		} else if numOr(p, 0, "nodePort") == 0 {
+			for nps[30000+at] {
+				at = (at + 1) % 2700
+			}
+			p["nodePort"], nps[30000+at] = 30000+at, true
+		}
+		mine[k] = p["nodePort"]
 	}
 }
 
@@ -108,7 +156,7 @@ func setConditions(o M, cs ...M) {
 	for _, c := range cs {
 		for _, x := range old {
 			if str(x, "type") == str(c, "type") && str(x, "status") == str(c, "status") {
-				c = x.(M)
+				c["lastTransitionTime"], c["lastUpdateTime"] = get(x, "lastTransitionTime"), get(x, "lastUpdateTime")
 			}
 		}
 		out = append(out, c)
@@ -224,6 +272,40 @@ func collect() {
 	}
 }
 
+// adopt takes on the pods without an owner that match the selector, and lets go of those that don't match any more.
+func adopt(what *Res, o M, kind, api string) {
+	sel := get(o, "spec", "selector")
+	if kind == "ReplicationController" {
+		sel = M{"matchLabels": sel}
+	}
+	if len(obj(sel, "matchLabels"))+len(arr(sel, "matchExpressions")) == 0 {
+		return
+	}
+	for _, p := range st.list(what, ns(o)) {
+		u, _ := owner(p)
+		fits := picks(sel, obj(p, "metadata", "labels"))
+		if deleting(p) || (u != "" || !fits || finished(p)) && (u != uid(o) || fits) {
+			continue
+		}
+		st.update(what, ns(p), name(p), func(p M) (M, error) {
+			var refs A
+			for _, r := range arr(p, "metadata", "ownerReferences") {
+				if str(r, "uid") != uid(o) {
+					refs = append(refs, r)
+				}
+			}
+			if fits {
+				refs = append(refs, M{"apiVersion": api, "kind": kind, "name": name(o), "uid": uid(o), "controller": true, "blockOwnerDeletion": true})
+			}
+			if refs == nil {
+				delete(obj(p, "metadata"), "ownerReferences")
+			} else {
+				set(p, refs, "metadata", "ownerReferences")
+			}
+			return p, nil
+		})
+	}
+}
 func podsOf(o M) (all []M) {
 	for _, p := range st.list(res("pods"), ns(o)) {
 		if u, _ := owner(p); u == uid(o) {
@@ -290,6 +372,7 @@ func syncJob(j M) {
 			return
 		}
 	}
+	adopt(res("pods"), j, "Job", "batch/v1")
 	active, okN, bad := 0, 0, 0
 	var restarts int
 	for _, p := range podsOf(j) {
@@ -372,16 +455,17 @@ func syncSet(kind, plural string, o M) {
 	}
 	want := numOr(o, 1, "spec", "replicas")
 	rev := hash(get(o, "spec", "template"))
-	var live []M
+	loose := plural == "replicasets" || plural == "replicationcontrollers" // pods are alike, and stay when the template changes
+	adopt(res("pods"), o, kind, res(plural).apiVersion())
+	var live, stale []M
 	names := map[string]bool{}
 	for _, p := range podsOf(o) {
 		names[name(p)] = true
 		if finished(p) || deleting(p) {
 			continue
 		}
-		if plural != "replicasets" && str(p, "metadata", "labels", "controller-revision-hash") != rev {
-			remove(res("pods"), ns(p), name(p), 30, true)
-			continue
+		if !loose && str(p, "metadata", "labels", "controller-revision-hash") != rev {
+			stale = append(stale, p)
 		}
 		live = append(live, p)
 	}
@@ -391,9 +475,21 @@ func syncSet(kind, plural string, o M) {
 			n++
 		}
 	}
+	waits := 0 // new ones that aren't ready
+	for _, p := range live {
+		if !ready(p) && !slices.ContainsFunc(stale, func(q M) bool { return uid(q) == uid(p) }) {
+			waits++
+		}
+	}
+	if len(stale) > 0 && len(names) == len(live) && waits == 0 && len(live) >= want && str(o, "spec", "updateStrategy", "type") != "OnDelete" {
+		// one after the other, from the last, each once the one before it is ready
+		number := func(p M) int { i, _ := strconv.Atoi(name(p)[strings.LastIndex(name(p), "-")+1:]); return i }
+		sort.Slice(stale, func(i, j int) bool { return number(stale[i]) > number(stale[j]) })
+		remove(res("pods"), ns(o), name(stale[0]), 30, true)
+	}
 	for i := len(live); i < want; i++ {
 		nm, labels, vols := name(o)+"-"+rnd(5), M{}, A{}
-		if plural != "replicasets" {
+		if !loose {
 			labels["controller-revision-hash"] = rev
 		}
 		if plural == "statefulsets" { // in order, one after the other
@@ -416,7 +512,7 @@ func syncSet(kind, plural string, o M) {
 				vols = append(vols, M{"name": get(t, "metadata", "name"), "persistentVolumeClaim": M{"claimName": name(c)}})
 			}
 		}
-		if _, err := newPod(o, kind, "apps/v1", nm, labels, func(p M) {
+		if _, err := newPod(o, kind, res(plural).apiVersion(), nm, labels, func(p M) {
 			for _, v := range arr(p, "spec", "volumes") {
 				mine := false
 				for _, x := range vols {
@@ -436,7 +532,7 @@ func syncSet(kind, plural string, o M) {
 			break
 		}
 	}
-	if len(live) > want && plural == "replicasets" { // those that aren't ready go first, then those with most like them on their node
+	if len(live) > want && loose { // those that aren't ready go first, then those with most like them on their node
 		on, rank := map[string]int{}, map[string]int{}
 		for _, p := range live {
 			nm := str(p, "spec", "nodeName")
@@ -451,7 +547,17 @@ func syncSet(kind, plural string, o M) {
 	for i := want; i < len(live); i++ {
 		remove(res("pods"), ns(o), name(live[i]), 30, true)
 	}
-	s := M{"replicas": len(live), "readyReplicas": n, "availableReplicas": n, "updatedReplicas": len(live), "currentReplicas": len(live), "observedGeneration": get(o, "metadata", "generation"), "currentRevision": rev, "updateRevision": rev}
+	s := M{"replicas": len(live), "readyReplicas": n, "availableReplicas": n, "observedGeneration": get(o, "metadata", "generation")}
+	if !loose {
+		cur := or(str(o, "status", "currentRevision"), rev)
+		if len(stale) == 0 && len(live) >= want {
+			cur = rev
+		}
+		s["currentRevision"], s["updateRevision"], s["updatedReplicas"], s["currentReplicas"] = cur, rev, len(live)-len(stale), len(stale)
+		if cur == rev {
+			s["currentReplicas"] = len(live)
+		}
+	}
 	updateStatus(plural, o, s)
 }
 
@@ -463,6 +569,7 @@ func syncDeployment(d M) {
 	want := numOr(d, 1, "spec", "replicas")
 	nm := name(d) + "-" + h
 	rs := res("replicasets")
+	adopt(rs, d, "Deployment", "apps/v1")
 	cur := st.get(rs, ns(d), nm)
 	if cur == nil {
 		t := cp(obj(d, "spec", "template"))
@@ -573,58 +680,76 @@ func syncService(s M) {
 	n := ns(s)
 	sel := obj(s, "spec", "selector")
 	if len(sel) == 0 {
+		mirror(s)
 		return
 	}
-	var yes, no A
-	var eps A
+	// a pod counts for the ports that it has: those with the same ones are together
+	type group struct {
+		ports, yes, no, eps A
+	}
+	var groups []*group
+	by := map[string]*group{}
 	for _, p := range st.list(res("pods"), n) {
-		if str(p, "status", "podIP") == "" || finished(p) || deleting(p) || !matchLabels(selectorString(sel), obj(p, "metadata", "labels")) {
+		ip := str(p, "status", "podIP")
+		if ip == "" || finished(p) || deleting(p) || !matchLabels(selectorString(sel), obj(p, "metadata", "labels")) {
 			continue
 		}
-		a := M{"ip": str(p, "status", "podIP"), "nodeName": str(p, "spec", "nodeName"), "targetRef": M{"kind": "Pod", "namespace": n, "name": name(p), "uid": uid(p)}}
-		if ready(p) {
-			yes = append(yes, a)
-		} else {
-			no = append(no, a)
-		}
-		eps = append(eps, M{"addresses": A{a["ip"]}, "conditions": M{"ready": ready(p), "serving": ready(p), "terminating": false}, "nodeName": a["nodeName"], "targetRef": a["targetRef"]})
-	}
-	var ports A
-	for _, p := range arr(s, "spec", "ports") {
-		t := numOr(p, 0, "targetPort")
-		if nm := str(p, "targetPort"); nm != "" { // a named port of the pods
-			for _, x := range st.list(res("pods"), n) {
-				if matchLabels(selectorString(sel), obj(x, "metadata", "labels")) {
-					for _, c := range arr(x, "spec", "containers") {
-						for _, q := range arr(c, "ports") {
-							if str(q, "name") == nm {
-								t = numOr(q, 0, "containerPort")
-							}
+		var ports A
+		for _, q := range arr(s, "spec", "ports") {
+			t := numOr(q, 0, "targetPort")
+			if nm := str(q, "targetPort"); nm != "" { // a named port of the pod
+				for _, c := range arr(p, "spec", "containers") {
+					for _, x := range arr(c, "ports") {
+						if str(x, "name") == nm {
+							t = numOr(x, 0, "containerPort")
 						}
 					}
 				}
 			}
+			if t != 0 {
+				ports = append(ports, M{"name": str(q, "name"), "port": t, "protocol": or(str(q, "protocol"), "TCP")})
+			}
 		}
-		ports = append(ports, M{"name": str(p, "name"), "port": t, "protocol": or(str(p, "protocol"), "TCP")})
-	}
-	sub := M{"ports": ports}
-	if yes != nil {
-		sub["addresses"] = yes
-	}
-	if no != nil {
-		sub["notReadyAddresses"] = no
+		if ports == nil && len(arr(s, "spec", "ports")) > 0 {
+			continue
+		}
+		k := hash(ports)
+		g := by[k]
+		if g == nil {
+			g = &group{ports: ports}
+			by[k], groups = g, append(groups, g)
+		}
+		a := M{"ip": ip, "nodeName": str(p, "spec", "nodeName"), "targetRef": M{"kind": "Pod", "namespace": n, "name": name(p), "uid": uid(p)}}
+		if h := str(p, "spec", "hostname"); h != "" && str(p, "spec", "subdomain") == name(s) {
+			a["hostname"] = h
+		}
+		up := ready(p) || boolean(s, "spec", "publishNotReadyAddresses")
+		if up {
+			g.yes = append(g.yes, a)
+		} else {
+			g.no = append(g.no, a)
+		}
+		e := M{"addresses": A{ip}, "conditions": M{"ready": up, "serving": ready(p), "terminating": false}, "nodeName": a["nodeName"], "targetRef": a["targetRef"]}
+		if h := a["hostname"]; h != nil {
+			e["hostname"] = h
+		}
+		g.eps = append(g.eps, e)
 	}
 	var subs A
-	if len(yes)+len(no) > 0 {
-		subs = A{sub}
-	}
-	if eps == nil {
-		eps = A{}
+	for _, g := range groups {
+		sub := M{"ports": g.ports}
+		if g.yes != nil {
+			sub["addresses"] = g.yes
+		}
+		if g.no != nil {
+			sub["notReadyAddresses"] = g.no
+		}
+		subs = append(subs, sub)
 	}
 	ref := A{M{"apiVersion": "v1", "kind": "Service", "name": name(s), "uid": uid(s), "controller": true}}
 	put := func(r *Res, nm string, f func(M)) {
 		if st.get(r, n, nm) == nil {
-			o := M{"apiVersion": r.apiVersion(), "kind": r.Kind, "metadata": M{"name": nm, "namespace": n, "ownerReferences": ref, "labels": M{"kubernetes.io/service-name": name(s)}}}
+			o := M{"apiVersion": r.apiVersion(), "kind": r.Kind, "metadata": M{"name": nm, "namespace": n, "ownerReferences": ref, "labels": M{"kubernetes.io/service-name": name(s), "endpointslice.kubernetes.io/managed-by": "endpointslice-controller.k8s.io"}}}
 			f(o)
 			st.create(r, o)
 			return
@@ -632,7 +757,118 @@ func syncService(s M) {
 		st.update(r, n, nm, func(o M) (M, error) { f(o); return o, nil })
 	}
 	put(res("endpoints"), name(s), func(o M) { o["subsets"] = subs })
-	put(res("endpointslices"), name(s)+"-mini", func(o M) { o["addressType"], o["endpoints"], o["ports"] = "IPv4", eps, ports })
+	if groups == nil {
+		groups = []*group{{ports: A{}, eps: A{}}}
+	}
+	slice := func(i int) string {
+		if i == 0 {
+			return name(s) + "-mini"
+		}
+		return fmt.Sprintf("%s-mini-%d", name(s), i)
+	}
+	i := 0
+	for _, g := range groups {
+		put(res("endpointslices"), slice(i), func(o M) { o["addressType"], o["endpoints"], o["ports"] = "IPv4", g.eps, g.ports })
+		i++
+	}
+	for ; st.get(res("endpointslices"), n, slice(i)) != nil; i++ {
+		st.delete(res("endpointslices"), n, slice(i), 0)
+	}
+}
+
+// syncBudget says how many of a PodDisruptionBudget's pods can go now.
+func syncBudget(b M) {
+	var all, up int
+	for _, p := range st.list(res("pods"), ns(b)) {
+		if picks(get(b, "spec", "selector"), obj(p, "metadata", "labels")) && !finished(p) && !deleting(p) {
+			all++
+			if ready(p) {
+				up++
+			}
+		}
+	}
+	part := func(v any) (int, bool) {
+		if s, ok := v.(string); ok {
+			n, err := strconv.Atoi(strings.TrimSuffix(s, "%"))
+			return (all*n + 99) / 100, err == nil
+		}
+		return num(M{"v": v}, "v")
+	}
+	want := all
+	if n, ok := part(get(b, "spec", "minAvailable")); ok {
+		want = n
+	} else if n, ok := part(get(b, "spec", "maxUnavailable")); ok {
+		want = max(0, all-n)
+	} else {
+		want = min(1, all)
+	}
+	can := max(0, up-want)
+	st.update(res("poddisruptionbudgets"), ns(b), name(b), func(o M) (M, error) {
+		for k, v := range (M{"currentHealthy": up, "desiredHealthy": want, "expectedPods": all, "disruptionsAllowed": can, "observedGeneration": get(o, "metadata", "generation")}) {
+			set(o, v, "status", k)
+		}
+		why := map[bool]string{true: "SufficientPods", false: "InsufficientPods"}[can > 0]
+		setConditions(o, condition("DisruptionAllowed", can > 0, why))
+		return o, nil
+	})
+}
+
+// budgeted is an error if a pod may not be evicted now.
+func budgeted(p M) error {
+	if !ready(p) || p == nil {
+		return nil
+	}
+	for _, b := range st.list(res("poddisruptionbudgets"), ns(p)) {
+		if picks(get(b, "spec", "selector"), obj(p, "metadata", "labels")) {
+			syncBudget(b)
+			if numOr(st.get(res("poddisruptionbudgets"), ns(b), name(b)), 0, "status", "disruptionsAllowed") < 1 {
+				return &apiErr{429, "TooManyRequests", "Cannot evict pod as it would violate the pod's disruption budget."}
+			}
+		}
+	}
+	return nil
+}
+
+// mirror makes an endpoint slice of the endpoints that someone gave a service without a selector.
+func mirror(s M) {
+	r, nm := res("endpointslices"), name(s)+"-mirror"
+	ep := st.get(res("endpoints"), ns(s), name(s))
+	if ep == nil {
+		if st.get(r, ns(s), nm) != nil {
+			st.delete(r, ns(s), nm, 0)
+		}
+		return
+	}
+	eps, ports := A{}, A{}
+	for _, sub := range arr(ep, "subsets") {
+		for _, l := range []string{"addresses", "notReadyAddresses"} {
+			for _, a := range arr(sub, l) {
+				e := M{"addresses": A{str(a, "ip")}, "conditions": M{"ready": l == "addresses"}}
+				for _, k := range []string{"nodeName", "targetRef"} {
+					if v := get(a, k); v != nil {
+						e[k] = v
+					}
+				}
+				eps = append(eps, e)
+			}
+		}
+		ports = arr(sub, "ports")
+	}
+	f := func(o M) (M, error) {
+		o["addressType"], o["endpoints"], o["ports"] = "IPv4", eps, ports
+		return o, nil
+	}
+	if st.get(r, ns(s), nm) != nil {
+		st.update(r, ns(s), nm, f)
+		return
+	}
+	by := "endpointslicemirroring-controller.k8s.io"
+	if name(s) == "kubernetes" {
+		by = "endpointslice-controller.k8s.io"
+	}
+	o, _ := f(M{"apiVersion": r.apiVersion(), "kind": r.Kind, "metadata": M{"name": nm, "namespace": ns(s), "labels": M{"kubernetes.io/service-name": name(s), "endpointslice.kubernetes.io/managed-by": by},
+		"ownerReferences": A{M{"apiVersion": "v1", "kind": "Endpoints", "name": name(ep), "uid": uid(ep), "controller": true}}}})
+	st.create(r, o)
 }
 
 func syncClaim(c M) {
@@ -670,9 +906,11 @@ func syncAll() {
 	each("jobs", syncJob)
 	each("deployments", syncDeployment)
 	each("replicasets", func(o M) { syncSet("ReplicaSet", "replicasets", o) })
+	each("replicationcontrollers", func(o M) { syncSet("ReplicationController", "replicationcontrollers", o) })
 	each("statefulsets", func(o M) { syncSet("StatefulSet", "statefulsets", o) })
 	each("daemonsets", syncDaemonSet)
 	each("services", syncService)
+	each("poddisruptionbudgets", syncBudget)
 	each("persistentvolumes", func(v M) {
 		if u := str(v, "spec", "claimRef", "uid"); u != "" && strings.HasPrefix(name(v), "pvc-") {
 			if c := st.get(res("persistentvolumeclaims"), str(v, "spec", "claimRef", "namespace"), str(v, "spec", "claimRef", "name")); c == nil || uid(c) != u {

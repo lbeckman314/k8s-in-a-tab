@@ -38,8 +38,8 @@ func init() {
 	for _, l := range strings.Split(strings.TrimSpace(`
  v1 Namespace namespaces ns C status,finalize
  v1 Node nodes no C status
- v1 Pod pods po N status,log,exec
- v1 Service services svc N status
+ v1 Pod pods po N status,log,exec,proxy
+ v1 Service services svc N status,proxy
  v1 Endpoints endpoints ep N -
  v1 ConfigMap configmaps cm N -
  v1 Secret secrets - N -
@@ -50,6 +50,7 @@ func init() {
  v1 ReplicationController replicationcontrollers rc N status,scale
  v1 ResourceQuota resourcequotas quota N status
  v1 LimitRange limitranges limits N -
+ v1 PodTemplate podtemplates - N -
 apps v1 Deployment deployments deploy N status,scale
 apps v1 ReplicaSet replicasets rs N status,scale
 apps v1 StatefulSet statefulsets sts N status,scale

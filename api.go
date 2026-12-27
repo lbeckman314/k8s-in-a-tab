@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,7 +30,11 @@ func fail(w http.ResponseWriter, err error) {
 	if os.Getenv("MINI_DEBUG") != "" {
 		fmt.Fprintln(os.Stderr, stamp(), e.code, e.msg)
 	}
-	send(w, e.code, M{"kind": "Status", "apiVersion": "v1", "metadata": M{}, "status": "Failure", "message": e.msg, "reason": e.reason, "code": e.code})
+	s := M{"kind": "Status", "apiVersion": "v1", "metadata": M{}, "status": "Failure", "message": e.msg, "reason": e.reason, "code": e.code}
+	if e.code == 429 {
+		s["details"] = M{"causes": A{M{"reason": "DisruptionBudget", "message": e.msg}}}
+	}
+	send(w, e.code, s)
 }
 func bad(f string, a ...any) error { return &apiErr{400, "BadRequest", fmt.Sprintf(f, a...)} }
 
@@ -243,6 +248,10 @@ func serve(w http.ResponseWriter, r *http.Request, g, v string, p []string) {
 	if p[0] == "namespaces" && len(p) > 2 && p[2] != "status" && p[2] != "finalize" {
 		n, p = p[1], p[2:]
 	}
+	if len(p) > 2 && p[2] == "proxy" && g == "" && (p[0] == "pods" || p[0] == "services") {
+		forward(w, r, n, p[0], p[1], strings.Join(p[3:], "/"))
+		return
+	}
 	if reviewKinds[g] != nil {
 		reviews(w, r, g, n, p[0])
 		return
@@ -320,7 +329,10 @@ func serve(w http.ResponseWriter, r *http.Request, g, v string, p []string) {
 				fail(w, &apiErr{404, "NotFound", "the server could not find the requested resource"})
 				return
 			}
-			_, err := st.delete(rs, n, nm, 30)
+			err := budgeted(st.get(rs, n, nm))
+			if err == nil {
+				_, err = remove(rs, n, nm, 30, true)
+			}
 			if err != nil {
 				fail(w, err)
 				return
@@ -522,11 +534,42 @@ func grant(u *user, rs *Res, o M) error {
 // changed checks a role or binding as it will be, with the store's lock held.
 func changed(u *user, rs *Res, old, o M) (M, error) {
 	c := M{"metadata": M{"name": name(old), "namespace": ns(old)}, "rules": o["rules"], "aggregationRule": o["aggregationRule"], "roleRef": o["roleRef"]}
+	if err := valid(rs, old, o); err != nil {
+		return nil, err
+	}
 	return o, mayGrant(u, rs, c)
+}
+
+var keys = regexp.MustCompile(`^[-._a-zA-Z0-9]+$`)
+
+// valid checks config maps and secrets: the names of their keys, and that one that is immutable stays the same.
+func valid(rs *Res, old, o M) error {
+	if !rs.is("configmaps") && !rs.is("secrets") {
+		return nil
+	}
+	no := func(f string, a ...any) error {
+		return &apiErr{422, "Invalid", fmt.Sprintf("%s %q is invalid: ", rs.Kind, name(o)) + fmt.Sprintf(f, a...)}
+	}
+	for _, f := range []string{"data", "binaryData", "stringData"} {
+		for k := range obj(o, f) {
+			if !keys.MatchString(k) || len(k) > 253 || k == "." || strings.HasPrefix(k, "..") {
+				return no("%s[%s]: Invalid value: %q: a valid config key must consist of alphanumeric characters, '-', '_' or '.'", f, k, k)
+			}
+		}
+	}
+	if boolean(old, "immutable") {
+		for _, f := range []string{"immutable", "data", "binaryData"} {
+			if hash(old[f]) != hash(o[f]) {
+				return no("%s: Forbidden: field is immutable when `immutable` is set", f)
+			}
+		}
+	}
+	return nil
 }
 
 // merge keeps what the request may not change: the status, or all but the status.
 func merge(rs *Res, old, in M, sub string) M {
+	in["apiVersion"], in["kind"] = old["apiVersion"], old["kind"] // clients leave these out
 	hasStatus := strings.Contains(rs.Subs, "status")
 	if sub == "status" {
 		o := cp(old)
@@ -544,6 +587,12 @@ func merge(rs *Res, old, in M, sub string) M {
 		}
 	}
 	defaults(rs, in)
+	if rs.is("services") {
+		if str(in, "spec", "clusterIP") == "" && str(old, "spec", "clusterIP") != "" {
+			set(in, str(old, "spec", "clusterIP"), "spec", "clusterIP")
+		}
+		allot(in, st.listLocked(rs, "")) // the store is locked here
+	}
 	return in
 }
 
@@ -560,9 +609,15 @@ func create(rs *Res, o M, dry bool) (M, error) {
 	if strings.Contains(rs.Subs, "status") && rs.crd == nil && !rs.is("nodes") {
 		delete(o, "status")
 	}
+	if err := valid(rs, nil, o); err != nil {
+		return nil, err
+	}
 	defaults(rs, o)
 	if rs.is("jobs") {
 		identify(o)
+	}
+	if rs.is("services") {
+		allot(o, st.list(rs, ""))
 	}
 	if dry {
 		set(o, stamp(), "metadata", "creationTimestamp")
@@ -689,6 +744,8 @@ func matchFields(sel string, o M) bool {
 		s := ""
 		if x != nil {
 			s = fmt.Sprint(x)
+		} else if v == "false" { // such as spec.unschedulable, which is left out unless it is true
+			s = v
 		}
 		if (s == v) == not {
 			return false
@@ -748,13 +805,16 @@ func list(w http.ResponseWriter, r *http.Request, rs *Res, n string) {
 	// pages: the objects are in order of their names, so a page goes on after the last name
 	q := r.URL.Query()
 	if after, err := base64.RawURLEncoding.DecodeString(q.Get("continue")); err == nil && len(after) > 0 {
-		at := sort.Search(len(items), func(i int) bool { return key(ns(items[i]), name(items[i])) > string(after) })
+		was, last, _ := strings.Cut(string(after), "|") // all pages are of the first one's version
+		rv, _ = strconv.Atoi(was)
+		meta["resourceVersion"] = was
+		at := sort.Search(len(items), func(i int) bool { return key(ns(items[i]), name(items[i])) > last })
 		items = items[at:]
 	}
 	if l, _ := strconv.Atoi(q.Get("limit")); l > 0 && len(items) > l {
 		meta["remainingItemCount"] = len(items) - l
 		items = items[:l]
-		meta["continue"] = base64.RawURLEncoding.EncodeToString([]byte(key(ns(items[l-1]), name(items[l-1]))))
+		meta["continue"] = base64.RawURLEncoding.EncodeToString([]byte(strconv.Itoa(rv) + "|" + key(ns(items[l-1]), name(items[l-1]))))
 	}
 	if strings.Contains(r.Header.Get("Accept"), "as=Table") {
 		t := table(r, rs, items, rv, true)
