@@ -8,6 +8,7 @@
   "scripts": {
     "build": "node build.mjs",
     "check": "node check.mjs",
+    "preview": "node preview.mjs",
     "pictures": "node pictures.mjs",
     "site": "node site.mjs",
     "serve": "node serve.mjs"
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "@tabler/icons": "3.60.0",
+    "marked": "18.4.4",
     "playwright-core": "1.56.1"
   }
 }

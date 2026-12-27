@@ -50,6 +50,15 @@ cd web && npm install
 node build.mjs && node site.mjs && node serve.mjs   # then open http://localhost:8080
 ```
 
+To change only the page, its words, style or layout, nothing needs building, and Node.js is enough:
+
+```sh
+cd web && npm install && node preview.mjs   # then open http://localhost:8080
+```
+
+That uses the machine of the [published page](https://liambeckman.com/k8s-in-a-tab/) with the files in `web/page`:
+edit one, and reload. The guide's words are in `web/page/guide.md`.
+
 `node check.mjs` tries it in Chrome, and `node pictures.mjs` draws the icon and the picture for links to the page.
 
 ## What it does
