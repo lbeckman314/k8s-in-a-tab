@@ -7,7 +7,7 @@ const clamp = (n) => Math.min(1, Math.max(0, n));
 
 // The scene is painted on a small canvas, with a pixel for each of the big ones, in these
 // colours. While it is painted, the red says which of them a pixel has.
-const COLORS = ["#2f5fae", "#6fa3e0", "#fff3e2", "#7d8db5", "#e0a066"]; // water, its lines, foam, Mount Fuji, a boat
+export const COLORS = ["#2f5fae", "#6fa3e0", "#fff3e2", "#7d8db5", "#e0a066"]; // water, its lines, foam, Mount Fuji, a boat
 const [WATER, LINES, FOAM, FUJI, BOAT] = COLORS.keys();
 const ink = (n) => `rgb(${n * 50 + 5} 0 0)`;
 // where two meet, a pixel is something between them: only water, its lines and foam blend

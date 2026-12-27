@@ -229,14 +229,22 @@ function setUpDog() {
     const { left, right, top } = over.getBoundingClientRect();
     return { left: left + 18, right: right - 18, bottom: top + 1 };
   };
-  const box = $("dog-stays");
-  box.checked = kept.get("dog") !== "off";
-  const set = () => {
-    dog?.stop();
-    dog = box.checked ? startDog($("dog"), floor) : null;
+  const button = $("dog-toggle");
+  let gone = null; // the one on its way out
+  const set = (on, flies) => {
+    button.setAttribute("aria-pressed", String(on));
+    setLabel(button, on ? "Send the dog away" : "Call the dog");
+    if (on) gone?.stop();
+    else if (flies) dog?.leave();
+    gone = dog;
+    dog = on ? startDog($("dog"), floor, flies) : null;
   };
-  box.onchange = () => { kept.set("dog", box.checked ? null : "off"); set(); };
-  set();
+  button.onclick = () => {
+    const on = !dog;
+    kept.set("dog", on ? null : "off");
+    set(on, true);
+  };
+  set(kept.get("dog") !== "off", false);
   $("terminal").addEventListener("keydown", () => dog?.rest(), true);
   // it stays up a while once the machine is there
   new MutationObserver(() => {

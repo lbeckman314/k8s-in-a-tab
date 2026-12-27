@@ -175,6 +175,11 @@ async function visit(size) {
 
   await page.locator("#dog button").dispatchEvent("click");
   await until("the dog can be petted", () => document.querySelector("#dog span").textContent === "♥");
+  await page.click("#dog-toggle");
+  await until("leaves by jet pack", () => document.getElementById("dog").hidden);
+  await page.click("#dog-toggle");
+  await until("comes back by parachute", () => !document.getElementById("dog").hidden && !document.querySelector("#dog > canvas").hidden);
+  await until("and lands", () => document.querySelector("#dog > canvas").hidden && document.querySelector("#dog button").getBoundingClientRect().bottom <= innerHeight);
   await page.locator("#terminal textarea").first().dispatchEvent("keydown", { key: "Shift" });
   await until("and goes to the corner to sleep once somebody types", () => {
     const [dog, floor] = ["#dog button", "#dog"].map((s) => document.querySelector(s).getBoundingClientRect());

@@ -5,7 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>k8s in a tab</title>
   <meta name="description" content="A small Kubernetes cluster that runs in this browser tab, with kubectl, K9s and a live diagram.">
+  <link rel="canonical" href="https://liambeckman.com/k8s-in-a-tab/">
+  <!-- for links to the page in chats and posts, which need whole addresses; pictures.mjs makes the pictures -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="k8s in a tab">
+  <meta property="og:title" content="k8s in a tab: Kubernetes in your browser">
+  <meta property="og:description" content="A small Kubernetes cluster that runs in a browser tab, with kubectl, K9s and a live diagram. Nothing to install.">
+  <meta property="og:url" content="https://liambeckman.com/k8s-in-a-tab/">
+  <meta property="og:image" content="https://liambeckman.com/k8s-in-a-tab/og.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A great wave in big pixels, after Hokusai, beside the words: k8s in a tab">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="xterm/xterm.css">
   <link rel="stylesheet" href="style.css">
   <script>
@@ -73,7 +87,6 @@
         <span class="source"><a href="https://github.com/lbeckman314/k8s-in-a-tab" target="_blank" rel="noopener" aria-label="Source on GitHub" title="Source on GitHub"><svg class="icon" aria-hidden="true"><use href="icons.svg#brand-github"/></svg></a>
           <span id="updated"></span></span></p>
       <p class="skip"><label><input type="checkbox" id="about-skip"> Don't show this when the page opens</label>
-        <label><input type="checkbox" id="dog-stays" checked> Dog</label>
         <span class="hint"><svg class="icon" aria-hidden="true"><use href="icons.svg#info-circle"/></svg> reopens this</span></p>
     </div>
   </dialog>
@@ -132,6 +145,7 @@ docker save --platform linux/arm64 nginx:alpine -o nginx.tar</code></pre>
           <button id="font-smaller" class="icon-only" type="button"><svg class="icon" aria-hidden="true"><use href="icons.svg#text-decrease"/></svg></button>
           <button id="font-larger" class="icon-only" type="button"><svg class="icon" aria-hidden="true"><use href="icons.svg#text-increase"/></svg></button>
           <button id="about-open" class="icon-only" type="button" aria-label="About this demo" title="About this demo"><svg class="icon" aria-hidden="true"><use href="icons.svg#info-circle"/></svg></button>
+          <button id="dog-toggle" class="icon-only" type="button"><svg class="icon" aria-hidden="true"><use href="icons.svg#dog"/></svg></button>
           <button id="theme" class="icon-only" type="button"><svg class="icon" aria-hidden="true"><use href="icons.svg#moon"/></svg></button>
           <button id="panel" class="icon-only" type="button" aria-controls="side"><svg class="icon" aria-hidden="true"><use href="icons.svg#layout-sidebar-right-collapse"/></svg></button>
         </div>
@@ -221,7 +235,7 @@ docker save --platform linux/arm64 nginx:alpine -o nginx.tar</code></pre>
       <button type="button" data-view="events"><svg class="icon" aria-hidden="true"><use href="icons.svg#list-details"/></svg><span>Events</span><span class="count" data-warnings hidden></span></button>
     </nav>
   </main>
-  <div id="dog" hidden><i hidden></i><span aria-hidden="true"></span><button type="button" aria-label="Pet the dog"><canvas width="16" height="12"></canvas></button></div>
+  <div id="dog" hidden><i hidden></i><span aria-hidden="true"></span><button type="button" aria-label="Pet the dog"><canvas width="16" height="12"></canvas></button><canvas width="24" height="32" aria-hidden="true" hidden></canvas></div>
   <script type="module" src="main.js"></script>
 </body>
 </html>

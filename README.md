@@ -50,7 +50,7 @@ cd web && npm install
 node build.mjs && node site.mjs && node serve.mjs   # then open http://localhost:8080
 ```
 
-`node check.mjs` tries it in Chrome.
+`node check.mjs` tries it in Chrome, and `node pictures.mjs` draws the icon and the picture for links to the page.
 
 ## What it does
 

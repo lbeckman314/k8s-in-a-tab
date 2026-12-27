@@ -8,6 +8,7 @@
   "scripts": {
     "build": "node build.mjs",
     "check": "node check.mjs",
+    "pictures": "node pictures.mjs",
     "site": "node site.mjs",
     "serve": "node serve.mjs"
   },
