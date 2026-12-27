@@ -176,4 +176,3 @@ func imageFiles(w http.ResponseWriter, r *http.Request) {
 		fail(w, &apiErr{405, "MethodNotAllowed", "the server does not allow this method on the requested resource"})
 	}
 }
-
