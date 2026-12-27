@@ -12,7 +12,7 @@ mkdir "$T/images"; docker save $IMAGE -o "$T/images/busybox.tar"; chmod -R a+rX 
 docker run -d --name "$NAME" --privileged --cgroupns private -v "$T/k8s-in-a-tab:/k8s-in-a-tab:ro" \
   -v "$KUBECTL:/bin/kubectl:ro" -v "$T/images:/images:ro" -v /var/lib/mini \
   -e KUBECONFIG=/etc/mini/kubeconfig --entrypoint /k8s-in-a-tab $IMAGE -images /images >/dev/null
-trap 'docker logs "$NAME" 2>&1 | tail -5; docker stop -t 1 "$NAME" >/dev/null; echo "stopped $NAME (files in $T)"' EXIT
+trap '[ $? = 0 ] || k describe pods | tail -40; docker logs "$NAME" 2>&1 | tail -5; docker stop -t 1 "$NAME" >/dev/null; echo "stopped $NAME (files in $T)"' EXIT
 k() { timeout 60 docker exec -i "$NAME" kubectl "$@"; }
 is() { [ "$2" = "$3" ] && echo "ok     $1" || { echo "FAILED $1: got '$2', not '$3'"; exit 1; }; }
 n=0; until k get nodes >/dev/null 2>&1; do n=$((n+1)); [ $n -lt 50 ] || { echo 'FAILED kubectl gets an answer:'; k get nodes; exit 1; }; sleep .2; done
