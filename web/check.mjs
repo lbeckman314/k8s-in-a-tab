@@ -198,8 +198,16 @@ async function visit(size) {
   await page.click('.kw-body tr[data-uid]:has(td:text-is("web"))');
   await kw("Open");
   await until("opens the pods of one", () => document.querySelectorAll(".kw-body tr[data-uid]").length === [...document.querySelectorAll(".kw-body tr[data-uid]")].filter((r) => /^web-/.test(r.innerText)).length && document.querySelector(".kw-body").innerText.includes("Restarts"));
+  await page.evaluate(() => { // the first kubectl is killed: it is run again
+    const { vm } = demo, { exec } = vm;
+    vm.exec = (program, args, options) => {
+      if (args[0] !== "describe") return exec.call(vm, program, args, options);
+      vm.exec = exec;
+      return exec.call(vm, "sh", ["-c", "kill -9 $$"], options);
+    };
+  });
   await kw("Describe");
-  await until("describes a pod", says, "Controlled By");
+  await until("describes a pod, though kubectl was killed once", says, "Controlled By");
   await kw("Back");
   await kw("YAML");
   await until("shows its YAML", says, "apiVersion: v1");

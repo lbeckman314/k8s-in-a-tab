@@ -64,7 +64,8 @@ export async function follow(machine) {
 // Runs a program in the machine; its output, or what it said went wrong
 export async function exec(program, args, options) {
   if (!vm) throw new Error("the cluster is still starting");
-  const { stdout, stderr, exitCode } = await vm.exec(program, args, { timeout: 30_000, ...options });
+  const { stdout, stderr, exitCode, signal } = await vm.exec(program, args, { timeout: 30_000, ...options });
+  if (signal) throw new Error(`${program} was stopped by signal ${signal}`); // it has no exit code then
   if (exitCode) throw new Error((stderr || stdout).trim() || `${program} ended with ${exitCode}`);
   return stdout;
 }
