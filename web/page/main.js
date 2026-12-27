@@ -5,6 +5,7 @@ import { Terminal } from "./xterm/xterm.mjs";
 import { FitAddon } from "./xterm/addon-fit.mjs";
 import { cluster, follow, icon } from "./cluster.js";
 import { setUpDiagram } from "./diagram.js";
+import { setUpK9sWeb } from "./k9s-web.js";
 import { forget, keep } from "./state.js";
 import { setUpEvents } from "./events.js";
 import { BASICS, CHAOS, CLEAR, colored, commandOf, EXAMPLES } from "./examples.js";
@@ -406,17 +407,37 @@ function setUpK9s(vm) {
     t.options.disableStdin = true;
     say(Date.now() - began < 3000 ? "K9s could not start." : "K9s has ended.", true);
   }
-  const maybe = () => { if (visible("k9s") && !k9s) open().catch((err) => say(`K9s could not start: ${err.message}`, true)); };
+  // The same in HTML (k9s-web.js), which needs no download
+  let mode = kept.get("k9s") === "web" ? "web" : "terminal";
+  const web = setUpK9sWeb($("k9s-web"), { run, toast, showTerminal: () => phone.matches && showView("terminal"), visible: () => visible("k9s") && mode === "web" });
+  const modes = document.querySelectorAll("[data-k9s]");
+  const change = (to) => {
+    mode = to;
+    kept.set("k9s", to);
+    $("k9s-view").dataset.mode = to;
+    $("k9s-web").hidden = to !== "web";
+    document.querySelector(".k9s-box").hidden = to === "web";
+    for (const b of modes) b.setAttribute("aria-pressed", String(b.dataset.k9s === to));
+    maybe();
+  };
+  for (const b of modes) b.onclick = () => change(b.dataset.k9s);
+  const maybe = () => {
+    if (!visible("k9s")) return;
+    if (mode === "web") return web.start();
+    if (!k9s) open().catch((err) => say(`K9s could not start: ${err.message}`, true));
+  };
   start.onclick = () => open().catch((err) => say(`K9s could not start: ${err.message}`, true));
   for (const button of $("k9s-keys").children) {
     button.onmousedown = (e) => e.preventDefault();
     button.onclick = () => {
-      pty?.write(button.dataset.keys);
+      const { keys } = button.dataset;
+      if (mode === "web") return web.key({ "\x1b": "Escape", "\r": "Enter" }[keys] ?? keys);
+      pty?.write(keys);
       if (!touch.matches || "type" in button.dataset) k9s?.term.focus();
     };
   }
   document.addEventListener("viewchange", maybe);
-  maybe();
+  change(mode);
 }
 
 let ctrl = false;

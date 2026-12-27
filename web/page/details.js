@@ -56,7 +56,7 @@ function problem(x) {
   return out.join("");
 }
 
-function podsOf(x) {
+export function podsOf(x) {
   if (x.kind === "Service") return all().filter((p) => p.kind === "Pod" && nsOf(p) === nsOf(x) && matches(x.o.spec?.selector, labelsOf(p)));
   if (["ConfigMap", "Secret", "PersistentVolumeClaim"].includes(x.kind)) return all().filter((p) => p.kind === "Pod" && nsOf(p) === nsOf(x) && usedBy(p).some(([k, n]) => k === x.kind && n === nameOf(x)));
   if (x.kind === "Node") return podsOn(x);

@@ -179,6 +179,8 @@
       </div>
       <div id="diagram-view" class="view" role="tabpanel" aria-labelledby="tab-diagram" hidden></div>
       <div id="k9s-view" class="view" role="tabpanel" aria-labelledby="tab-k9s" hidden>
+        <div class="k9s-top"><div class="segments" role="group" aria-label="How to see K9s"><button type="button" data-k9s="terminal" aria-pressed="true">Terminal</button><button type="button" data-k9s="web" aria-pressed="false">Web</button></div></div>
+        <div id="k9s-web" hidden></div>
         <div class="k9s-box">
           <div id="k9s"></div>
           <div id="k9s-wait"><p>K9s starts once the machine is ready.</p><button type="button" class="primary" hidden>Start K9s</button></div>
