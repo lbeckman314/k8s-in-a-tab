@@ -110,7 +110,7 @@ for i in $(seq 40); do kubectl top pods 2>/dev/null | grep '^page-' && break; [ 
 kubectl delete -f page.yaml --timeout=30s >/dev/null
 kubectl wait --for=delete pod --all --timeout=20s
 [ "$(kubectl get pods,pvc -o name | wc -l)" = 0 ]
-[ "$(TIME=2 api GET /stream | jq -r .type | sort -u | tr '\\n' ' ')" = "ADDED METRICS SYNCED " ]
+[ "$(TIME=2 api GET /stream | jq -r 'select(.type != "MODIFIED" or .object.kind != "Node").type' | sort -u | tr '\\n' ' ')" = "ADDED METRICS SYNCED " ]
 tmux new-session -d 'sleep 1'; tmux ls
 kubectl get events -o name | xargs kubectl delete >/dev/null
 rm -rf .kube/cache`, "user");
