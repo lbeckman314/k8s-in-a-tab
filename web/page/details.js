@@ -244,8 +244,8 @@ export function setUpDetails(box, { run, toast, showTerminal, open, closed }) {
 
   function close() {
     x = null;
-    box.hidden = true;
     closed();
+    box.hidden = true;
   }
   onChange(() => { if (x && !document.hidden) draw(); });
   return {

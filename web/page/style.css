@@ -338,7 +338,7 @@ dialog details p { margin: .4rem 0; }
 
 /* --- What is this page's own --- */
 :root { --ready: #4cc38a; --starting: #f0b429; --failing: #ff7b72; --done: #8b949e; --card: #1d2125; }
-:root[data-theme="light"] { --ready: #0a8f73; --starting: #b45309; --failing: #d1242f; --done: #6b7280; --card: #fafafb; }
+:root[data-theme="light"] { --ready: #087f68; --starting: #b45309; --failing: #d1242f; --done: #6b7280; --card: #fafafb; }
 .wave { font-size: .95em; }
 h4 { margin: 1.1rem 0 .4rem; font-size: .85rem; } h4 small, figcaption small { font-weight: 400; color: var(--muted); }
 .term-box, .k9s-box { --bar-line: rgb(255 255 255 / .16); }

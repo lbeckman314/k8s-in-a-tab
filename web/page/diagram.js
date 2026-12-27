@@ -113,7 +113,11 @@ export function setUpDiagram(view, { run, visible, toast, showTerminal }) {
   const apps = $(".apps"), others = $(".others"), list = $(".list-area"), empty = $(".map-empty"), system = $(".check input");
   let as = "map", selected = null, shape = "";
   const nodes = new Map(); // uid -> element, kept so that they needn't be drawn again
-  const details = setUpDetails($(".details"), { run, toast, showTerminal, open: (uid) => open(uid), closed: () => select(null) });
+  const details = setUpDetails($(".details"), { run, toast, showTerminal, open: (uid) => open(uid), closed: () => {
+    const last = selected, inside = $(".details").contains(document.activeElement) || document.activeElement === document.body;
+    select(null);
+    if (inside && last) view.querySelector(`.map-area:not([hidden]) [data-uid="${last}"], .list-area:not([hidden]) [data-uid="${last}"]`)?.focus({ preventScroll: true });
+  } });
 
   function select(uid) {
     selected = uid;
@@ -130,7 +134,13 @@ export function setUpDiagram(view, { run, visible, toast, showTerminal }) {
   }
   view.addEventListener("click", (e) => {
     const el = e.target.closest("[data-uid]");
-    if (el) (el.dataset.uid === selected && el.closest(".map-area") ? details.close() : open(el.dataset.uid));
+    if (el) {
+      if (el.dataset.uid === selected && el.closest(".map-area")) details.close();
+      else {
+        open(el.dataset.uid);
+        if (e.detail === 0) view.querySelector(".d-body").focus(); // with the keyboard: go on there
+      }
+    }
     const command = e.target.closest("[data-run]");
     if (command) run(command.dataset.run);
     const to = e.target.closest("[data-as]");
@@ -150,6 +160,7 @@ export function setUpDiagram(view, { run, visible, toast, showTerminal }) {
       el.dataset.uid = x.uid;
       el.className = x.kind === "Pod" ? "pod" : "node";
       if (cluster.synced && Date.now() - x.since < 2000) el.classList.add("arriving");
+      el.onanimationend = () => el.classList.remove("arriving"); // else it arrives again whenever it moves
       nodes.set(x.uid, el);
     }
     const [state, words] = stateOf(x);
