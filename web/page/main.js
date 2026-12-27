@@ -211,8 +211,8 @@ function setUpViews() {
 }
 const visible = (view) => $("side").dataset.view === view && (phone.matches ? root.dataset.view === view : root.dataset.panel !== "hidden");
 
-// The dog walks along the bottom of the terminal; on phones on top of the keys there,
-// and of K9s' while that loads
+// The dog walks on top of the terminal's commands; on phones on K9s' keys too, while
+// that loads
 function setUpDog() {
   let dog = null, soon;
   const floor = () => {
@@ -221,9 +221,8 @@ function setUpDog() {
       const { left, right, top } = pill.getBoundingClientRect();
       if (right - left > 130) return { left: left + 12, right: right - 12, bottom: top + 1 };
     }
-    if (!phone.matches) { const { left, right, bottom } = document.querySelector(".term-box").getBoundingClientRect(); return { left: left + 8, right: right - 8, bottom }; }
     if (root.hasAttribute("data-typing")) return null;
-    const over = root.dataset.view === "terminal" ? ($("tmux-keys").getClientRects().length ? $("tmux-keys") : document.querySelector(".commands"))
+    const over = !phone.matches || root.dataset.view === "terminal" ? document.querySelector(".commands")
       : visible("k9s") && !$("k9s-wait").hidden ? $("k9s-keys") : null;
     if (!over?.getClientRects().length) return null;
     const { left, right, top } = over.getBoundingClientRect();

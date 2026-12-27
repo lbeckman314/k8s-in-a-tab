@@ -66,44 +66,48 @@ button:focus-visible, .icon-button:focus-visible, #splitter:focus-visible { outl
   .phone, #views { display: none; }
 }
 
-/* The terminal, with its controls over the top */
-.term-box { position: relative; min-width: 0; overflow: hidden; background: var(--term); container-type: inline-size; }
-/* offsets, not padding: xterm's fit addon counts rows from its box's full height */
-#terminal { position: absolute; inset: 3.25rem .5rem .5rem .75rem; }
-.bar {
-  position: absolute; top: 0; left: 0; right: 0; z-index: 2;
-  display: flex; align-items: center; gap: .35rem; padding: .5rem .6rem .5rem .9rem;
-  color: var(--bar-fg);
-  background: linear-gradient(var(--term) 70%, transparent);
+/* Title and tools, the terminal, then the commands, as K9s has its keys under it (and in reach of a thumb) */
+.term-box {
+  position: relative; min-width: 0; overflow: hidden; background: var(--term); container-type: inline-size;
+  display: grid; grid-template: "title tools" auto "term term" minmax(0, 1fr) "commands commands" auto "keys keys" auto / minmax(0, 1fr) auto;
 }
-.bar h1 { margin: 0; font: 600 .95rem var(--heading-font); white-space: nowrap; }
+/* margins, not padding: xterm's fit addon counts rows from its box's full height */
+#terminal { grid-area: term; position: relative; margin: .25rem .5rem .25rem .75rem; min-width: 0; min-height: 0; }
+.bar { display: contents; }
+.bar h1 { grid-area: title; z-index: 2; align-self: center; margin: 0; padding-left: .9rem; color: var(--bar-fg); font: 600 .95rem var(--heading-font); white-space: nowrap; }
+.tools { grid-area: tools; z-index: 2; padding: .5rem .6rem .5rem 0; }
 .demo { margin-left: .1rem; font: italic 400 1.15em/1 Georgia, "Times New Roman", serif; color: var(--accent); }
 .wave { font-size: .85em; }
 .panes { grid-template-rows: minmax(0, 1fr); } #side { min-height: 0; }
 .actions { display: flex; align-items: center; gap: .35rem; }
-.commands { margin-left: auto; }
 .bar button { white-space: nowrap; }
 .bar button { color: var(--bar-fg); border-color: var(--bar-line); background: transparent; }
 .bar button:not(:disabled):hover { background: var(--bar-hover); }
 .bar button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .bar button.primary:not(:disabled):hover { filter: brightness(1.08); background: var(--accent); }
-.sep { width: 1px; align-self: stretch; margin: .2rem .2rem; background: var(--bar-line); }
 /* the commands, and the keys of tmux and K9s, are islands: a capsule of glass, with round buttons in it */
 .commands, #tmux-keys, #k9s-keys {
-  padding: .22rem; gap: .15rem; border: 1px solid transparent; border-radius: 999px;
+  padding: .22rem; gap: .15rem; border: 1px solid transparent; border-radius: 1.4rem;
   background: linear-gradient(var(--island), var(--island)) padding-box, linear-gradient(rgb(255 255 255 / .34), rgb(255 255 255 / .08) 45%, rgb(255 255 255 / .2)) border-box;
   box-shadow: 0 4px 16px rgb(0 0 0 / .3); --island: color-mix(in srgb, var(--term) 86%, #fff);
 }
-.bar .commands button, #tmux-keys button, #k9s-keys button { border-color: transparent; border-radius: 999px; }
-.bar .commands button.primary { border-color: transparent; }
-/* a narrower terminal: a shorter title, then icons without their labels
-   (phones have a layout of their own, below) */
+/* like a tab bar: every one in view, its icon over its name */
+.commands, #tmux-keys, #k9s-keys { min-width: 0; width: min(30rem, calc(100% - 1rem)); margin: .3rem .5rem .55rem; overflow-x: auto; scrollbar-width: none; }
+.commands, #tmux-keys { z-index: 3; justify-self: center; }
+.commands { grid-area: commands; }
+.bar .commands button, #tmux-keys button, #k9s-keys button {
+  flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: .1rem; padding: .25rem 0;
+  border-color: transparent; border-radius: 1.1rem; color: var(--bar-fg); font-size: .68rem; line-height: 1.2; touch-action: manipulation;
+}
+:is(.commands, #tmux-keys, #k9s-keys) .icon { width: 1.2rem; height: 1.2rem; }
+.bar .commands button.primary { background: transparent; color: var(--accent); }
+/* Stop takes the place of Cluster info while a command runs */
+:root[data-busy] #info, :root:not([data-busy]) #stop { display: none; }
+.bar .commands #stop { order: -1; background: #e5484d; color: #fff; }
+/* a narrower terminal: a shorter title, then none (phones have a layout of their own, below) */
 @media (min-width: 761px) {
-@container (max-width: 545px) { .demo, .wave { display: none; } }
-/* the secondary buttons' labels go first, then every label */
-@container (max-width: 1000px) { #stop .label { display: none; } #stop { padding: .35rem; } }
-@container (max-width: 680px) { .bar .label { display: none; } .bar button { padding: .35rem; } .bar button.primary { padding: .35rem .5rem; } }
-@container (max-width: 460px) { .bar h1 { display: none; } }
+@container (max-width: 400px) { .demo, .wave { display: none; } }
+@container (max-width: 320px) { .bar h1 { display: none; } }
 }
 
 /* Until the machine has started: an animation (loading.js), then the terminal */
@@ -130,13 +134,12 @@ button:focus-visible, .icon-button:focus-visible, #splitter:focus-visible { outl
 /* The pill at the bottom of the terminal: it fills up as the machine loads, goes
    once it has started, and later has other short messages */
 #toast {
-  position: absolute; z-index: 2; left: 50%; bottom: 1rem; transform: translateX(-50%); overflow: hidden;
+  position: absolute; z-index: 2; left: 50%; bottom: 4.5rem; transform: translateX(-50%); overflow: hidden;
   padding: .45rem .9rem; border-radius: 1.2rem; font-size: .85rem; text-align: center;
   width: max-content; max-width: calc(100% - 2rem);
   background: var(--accent); color: var(--accent-fg); box-shadow: 0 4px 16px rgb(0 0 0 / .3);
 }
-/* It rises from behind what is under it, and goes back there: the buttons on
-   phones, else the edge of the terminal. */
+/* It rises from behind what is under it, and goes back there: the commands. */
 @keyframes rise { from { transform: translate(-50%, calc(100% + 1.2rem)); } }
 @keyframes lower { to { transform: translate(-50%, calc(100% + 1.2rem)); } }
 @keyframes appear { from { opacity: 0; } }
@@ -261,9 +264,9 @@ dialog details p { margin: .4rem 0; }
   .xterm .xterm-helper-textarea { font-size: 16px !important; }
   :root[data-typing] #keys {
     display: flex; gap: .3rem; padding: .35rem .5rem; background: var(--term);
-    position: absolute; z-index: 2; left: 0; right: 0; bottom: 0;
+    grid-area: keys; z-index: 3;
   }
-  :root[data-typing] #terminal { bottom: 3.5rem; }
+  :root[data-typing] :is(.commands, #tmux-keys) { display: none; }
   #keys button {
     flex: 1 1 0; min-width: 0; min-height: 2.6rem; padding: 0; justify-content: center;
     color: var(--bar-fg); border-color: var(--bar-line); touch-action: manipulation; user-select: none; -webkit-user-select: none;
@@ -293,34 +296,19 @@ dialog details p { margin: .4rem 0; }
   :root[data-view="diagram"] .term-box { z-index: 1; background: none; pointer-events: none; }
   :root[data-view="diagram"] .tools { pointer-events: auto; }
 
-  /* title and tools, the terminal, then the commands, in reach of a thumb */
-  .term-box {
-    display: grid; grid-template: "title tools" auto "term term" minmax(0, 1fr) "commands commands" auto "keys keys" auto / minmax(0, 1fr) auto;
-    padding-top: env(safe-area-inset-top);
-  }
-  .bar { display: contents; }
-  .bar h1 { grid-area: title; align-self: center; padding-left: .9rem; color: var(--bar-fg); font-size: 1rem; }
-  .sep { display: none; }
+  .term-box { padding-top: env(safe-area-inset-top); }
+  .bar h1 { font-size: 1rem; }
   @media (max-width: 345px) { .wave { display: none; } }
-  .tools { grid-area: tools; padding: .15rem .25rem; gap: 0; }
+  .tools { padding: .15rem .25rem; gap: 0; }
   .bar .tools button { width: 2.75rem; height: 2.75rem; padding: 0; justify-content: center; border-color: transparent; }
-  #terminal, :root[data-typing] #terminal { grid-area: term; position: relative; inset: auto; margin: .25rem .25rem .25rem .6rem; min-width: 0; min-height: 0; }
+  #terminal { margin: .25rem .25rem .25rem .6rem; }
   #loading.wait { grid-area: term; position: relative; padding-block: 4.56rem 1.56rem; }
-  /* like the keys of tmux and K9s: icons over their labels, as wide */
-  .commands { grid-area: commands; z-index: 3; justify-self: center; width: min(30rem, calc(100% - 1rem)); margin: .3rem .5rem .55rem; min-width: 0; border-radius: 1.4rem; }
-  .bar .commands button { flex: 1 1 0; min-width: 0; min-height: 2.6rem; flex-direction: column; justify-content: center; gap: .1rem; padding: .25rem 0; border-radius: 1.1rem; font-size: .68rem; line-height: 1.2; }
-  .commands .icon { width: 1.2rem; height: 1.2rem; }
-  .bar .commands button.primary { background: transparent; color: var(--accent); }
-  :root[data-busy] #info { display: none; }
-  /* Stop takes the place of Cluster info while a command runs */
-  :root:not([data-busy]) #stop { display: none; }
-  .bar .commands #stop { order: -1; background: #e5484d; color: #fff; }
+  .bar .commands button { min-height: 2.6rem; }
   /* over the commands, and tmux's keys if they are there, which are over the views' buttons */
   #toast { bottom: calc(7.7rem + env(safe-area-inset-bottom)); border-radius: .9rem; }
 
   /* the keyboard takes most of the screen: only the terminal and its keys */
   :root[data-typing] .bar, :root[data-typing] #views { display: none; }
-  :root[data-typing] #keys { grid-area: keys; position: relative; z-index: 3; }
 
   #views {
     grid-area: 2 / 1; display: grid; grid-template-columns: repeat(5, 1fr);
@@ -380,14 +368,9 @@ dialog details { margin-top: 0; } #how > summary { margin-right: 2rem; font-size
 
 /* tmux' keys, while it has the terminal */
 #tmux-keys { display: none; }
-:root[data-tmux] #tmux-keys {
-  display: flex; overflow-x: auto; scrollbar-width: none; width: min(30rem, calc(100% - 1rem));
-  position: absolute; z-index: 2; left: 0; right: 0; bottom: .5rem; margin: 0 auto;
-}
-#tmux-keys button, #k9s-keys button { flex: none; color: var(--bar-fg); font-size: .78rem; padding: .25rem .6rem; touch-action: manipulation; }
+:root[data-tmux] #tmux-keys { display: flex; grid-area: keys; margin-top: 0; }
 @media (hover: hover) { #tmux-keys button:hover, #k9s-keys button:hover { background: var(--bar-hover); } }
-:root[data-tmux] #terminal { bottom: 4rem; }
-:root[data-tmux] #toast { bottom: 4.3rem; }
+:root[data-tmux] #toast { bottom: 7.8rem; }
 
 /* K9s */
 #k9s-view { background: var(--term); }
@@ -422,11 +405,7 @@ dialog details { margin-top: 0; } #how > summary { margin-right: 2rem; font-size
 .kw-none { margin: 3rem 1rem; text-align: center; color: var(--muted); }
 .kw-text { margin: 0; padding: .7rem; font: .78rem/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; background: none; border: 0; }
 .kw-go { position: absolute; z-index: 2; inset: 0 .6rem auto; display: flex; align-items: center; gap: .4rem; padding: .3rem .6rem; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--bg); box-shadow: 0 6px 20px rgb(0 0 0 / .2); } .kw-go input { flex: 1; min-width: 0; border: 0 !important; outline: none; }
-/* Like a tab bar: every key in view, each with its name */
-:is(#tmux-keys, #k9s-keys) { border-radius: 1.4rem; }
-:is(#tmux-keys, #k9s-keys) button { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: .1rem; padding: .25rem 0; border-radius: 1.1rem; font-size: .68rem; line-height: 1.2; }
-:is(#tmux-keys, #k9s-keys) .icon { width: 1.2rem; height: 1.2rem; }
-#k9s-keys { flex: none; align-self: center; display: flex; width: min(30rem, calc(100% - 1rem)); margin: .3rem .5rem .55rem; overflow-x: auto; scrollbar-width: none; }
+#k9s-keys { flex: none; align-self: center; display: flex; }
 .xterm-viewport { background: transparent !important; }
 
 /* The diagram */
@@ -548,8 +527,8 @@ table { width: 100%; border-collapse: collapse; } th, td { text-align: left; pad
   .nodes-area { grid-template-columns: minmax(0, 1fr); } .tile { padding: .4rem .5rem; } .tile b { font-size: 1rem; }
   .segments button, .check { min-height: 2.25rem; } .tool-row { min-height: 3.25rem; } .d-actions button { min-height: 2.5rem; } .stepper button { min-width: 2.5rem; justify-content: center; } .chip { min-height: 2rem; }
   .details .icon-button { width: 2.75rem; height: 2.75rem; padding: 0; justify-content: center; }
-  :root[data-tmux] #tmux-keys { grid-area: keys; position: relative; bottom: auto; justify-self: center; min-width: 0; margin: 0 .5rem .6rem; } :root[data-tmux]:not([data-view="terminal"]) #tmux-keys { visibility: hidden; }
-  :root[data-tmux] #terminal { bottom: auto; } :root[data-tmux][data-typing] #tmux-keys { display: none; }
+  :root[data-tmux]:not([data-view="terminal"]) #tmux-keys { visibility: hidden; }
+  :root[data-tmux][data-typing] #tmux-keys { display: none; }
   #tmux-keys button, #k9s-keys button { min-height: 2.6rem; }
   :root[data-typing] #side { margin-top: env(safe-area-inset-top); } :root[data-typing]:not([data-view="terminal"]) #keys { display: none; }
   :root[data-tmux] #toast { bottom: calc(11.6rem + env(safe-area-inset-bottom)); } :root[data-typing] #toast { bottom: 5rem; }
