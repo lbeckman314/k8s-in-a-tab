@@ -5,6 +5,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright-core";
 
@@ -258,7 +259,57 @@ async function crash() {
   first.report(why === "OOMKilled", `as what it is${why === "OOMKilled" ? "" : `: ${why}`}`);
 }
 
-const ended = await Promise.allSettled([visit("desktop"), visit("phone"), crash()]);
+// An image as docker save writes it: busybox by another name, with a file of its own
+async function imageFile({ architecture = "arm64" } = {}) {
+  const block = (name, body) => {
+    const head = Buffer.alloc(512), size = Buffer.byteLength(body);
+    head.write(name);
+    head.write("0000644\0" + "0000000\0".repeat(2) + size.toString(8).padStart(11, "0") + "\0" + "0".repeat(11) + "\0" + " ".repeat(8) + "0", 100);
+    head.write("ustar\x0000", 257);
+    head.write(head.reduce((sum, b) => sum + b, 0).toString(8).padStart(6, "0") + "\0 ", 148);
+    return Buffer.concat([head, Buffer.from(body), Buffer.alloc((512 - (size % 512)) % 512)]);
+  };
+  const files = {}, tar = await readFile(join(import.meta.dirname, "images/busybox.tar"));
+  for (let at = 0; at + 512 < tar.length && tar[at];) {
+    const text = (from, to) => tar.toString("latin1", at + from, at + to).replace(/\0[\s\S]*$/, ""), size = parseInt(text(124, 136), 8) || 0;
+    files[text(0, 100)] = tar.subarray(at + 512, at + 512 + size);
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  const [{ Config, Layers }] = JSON.parse(files["manifest.json"]);
+  const layers = [...Layers.map((_, i) => [`base${i}/layer.tar`, files[Layers[i]]]), ["mine/layer.tar", Buffer.concat([block("mine", "from my image\n"), Buffer.alloc(1024)])]];
+  const config = JSON.stringify({ ...JSON.parse(files[Config]), architecture });
+  const manifest = JSON.stringify([{ Config: "config.json", RepoTags: ["mine/box:1"], Layers: layers.map(([name]) => name) }]);
+  return Buffer.concat([...layers.map(([name, body]) => block(name, body)), block("config.json", config), block("manifest.json", manifest), Buffer.alloc(1024)]);
+}
+async function ownImage(size) {
+  const { newPage, tools } = await open(size), { page, until, exec, report } = tools(await newPage());
+  await page.goto(url);
+  await page.click("#more-examples");
+  const drop = (name, bytes) => page.evaluate(([name, bytes]) => {
+    const data = new DataTransfer();
+    data.items.add(new File([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))], name));
+    document.body.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
+  }, [name, bytes.toString("base64")]);
+  await drop("mine.tar", await imageFile()); // before the cluster is there
+  const said = (text) => document.querySelector("#images .said").innerText.includes(text);
+  await until("an image is added", said, "mine/box:1 is ready to run");
+  report(await page.evaluate(() => { const e = document.querySelector("#examples .dialog-body"); return e.scrollWidth <= e.clientWidth + 1; }), "its list fits the screen");
+  await drop("amd.tar", await imageFile({ architecture: "amd64" }));
+  await until("one for another processor is explained", said, "docker pull --platform linux/arm64");
+  await drop("odd.tar", Buffer.from("not an archive"));
+  await until("and so is another file", said, "odd.tar was not added");
+  const run = "kubectl run try --image=mine/box:1 --restart=Never -- sh -c 'cat /mine; sleep 1000' >/dev/null; kubectl wait --for=condition=ready pod/try --timeout=30s >/dev/null; kubectl logs try";
+  const got = await exec(run);
+  report(got === "from my image", `a pod runs it${got === "from my image" ? "" : `: ${got}`}`);
+  await until("it is kept", () => new Promise((ok) => { const o = indexedDB.open("k8s-in-a-tab"); o.onsuccess = () => { const q = o.result.transaction("state").objectStore("state").getAllKeys(); q.onsuccess = () => { o.result.close(); ok(q.result.length === 2); }; }; }));
+  await page.waitForTimeout(3500); // the pod with it
+  await page.reload();
+  await until("the cluster comes back", ready);
+  const again = await exec("kubectl wait --for=condition=ready pod/try --timeout=40s; kubectl logs try");
+  report(/from my image/.test(again), `after a reload the pod runs again${/from my image/.test(again) ? "" : `: ${again}`}`);
+}
+
+const ended = await Promise.allSettled([visit("desktop"), visit("phone"), crash(), ownImage("desktop"), ownImage("phone")]);
 for (const { reason } of ended) if (reason) { failed = true; console.log("FAILED", reason.message); }
 await browser.close();
 server.kill();

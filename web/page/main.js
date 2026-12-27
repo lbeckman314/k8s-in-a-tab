@@ -6,6 +6,7 @@ import { FitAddon } from "./xterm/addon-fit.mjs";
 import { cluster, follow, icon } from "./cluster.js";
 import { setUpDiagram } from "./diagram.js";
 import { setUpK9sWeb } from "./k9s-web.js";
+import { setUpImages } from "./images.js";
 import { forget, keep } from "./state.js";
 import { setUpEvents } from "./events.js";
 import { BASICS, CHAOS, CLEAR, colored, commandOf, EXAMPLES } from "./examples.js";
@@ -272,6 +273,7 @@ function setUpDialogs() {
   $("clear").dataset.cmd = CLEAR;
   $("clear").title = CLEAR;
 }
+const images = setUpImages($("images"), { open: () => { $("about").close(); if (!$("examples").open) openExamples(); } });
 function openExamples() {
   if (!$("examples-list").children.length) {
     for (const line of BASICS) {
@@ -610,6 +612,7 @@ async function main() {
   progress(1);
   loading?.stop();
   loading = null;
+  images.start(vm).catch(console.error);
   if (said.length) toast(...said[0]);
   else if (!pending) toast.timer = setTimeout(hideToast, 300);
   said.push = (what) => toast(...what); // from now on, at once

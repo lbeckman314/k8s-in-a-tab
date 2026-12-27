@@ -93,6 +93,17 @@
       <p id="basics" class="example-then"></p>
       <div class="example-buttons"><button id="split" type="button" disabled title="Several shells side by side, with tmux">
         <svg class="icon" aria-hidden="true"><use href="icons.svg#layout-columns"/></svg>Split the terminal</button></div>
+      <section id="images">
+        <h3>Run your own images</h3>
+        <p class="hint">Drop a file from <code>docker save</code> anywhere on this page. It has to be for linux/arm64, and it stays in your browser.</p>
+        <pre class="save"><code>docker pull --platform linux/arm64 nginx:alpine
+docker save --platform linux/arm64 nginx:alpine -o nginx.tar</code></pre>
+        <div class="example-buttons"><button type="button" class="choose">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#package-import"/></svg>Choose a file</button>
+          <input type="file" accept=".tar,.gz,.tgz" hidden></div>
+        <p class="said" role="status" hidden></p>
+        <ul class="own"></ul>
+      </section>
       <h3>Start something</h3>
       <p class="hint">Each one is a file in the machine's home folder, to run, read and change.</p>
       <ul id="examples-list"></ul>

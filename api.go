@@ -98,6 +98,11 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			state(w, r)
 			return
 		}
+	case "images":
+		if len(p) == 1 {
+			imageFiles(w, r)
+			return
+		}
 	case "stream":
 		if r.Method == "GET" && len(p) == 1 {
 			stream(w, r)

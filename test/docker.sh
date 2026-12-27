@@ -82,3 +82,18 @@ k rollout status deploy/kept --timeout=30s >/dev/null; n=0
 until k exec deploy/kept -- true 2>/dev/null; do n=$((n+1)); [ $n -lt 80 ] || break; sleep .2; done
 is "a saved cluster comes back, with the same pod, its volume, and a job that is done" "$(k get pods -l app=kept -o name) $(k exec deploy/kept -- wc -l /v/starts) $(k get job kept -o 'jsonpath={.status.succeeded}') $(k get pods -l job-name=kept --no-headers | wc -l | tr -d ' ')" "$POD 2 /v/starts 1 1"
 is "and nothing but a saved cluster is taken" "$(api "$ADMIN" POST /state '{}')" 400
+
+# An image that is brought in: as from "docker save", also packed with gzip
+OWN=k8s-in-a-tab-own-$$; docker run --name "$OWN" $IMAGE sh -c 'echo mine > /mine; rm /bin/vi' >/dev/null; docker commit "$OWN" "mine/$OWN:1" >/dev/null; docker rm "$OWN" >/dev/null
+docker save "mine/$OWN:1" -o "$T/own.tar"; docker rmi "mine/$OWN:1" >/dev/null; gzip -k "$T/own.tar"
+images() { curl -sk -H "Authorization: Bearer $ADMIN" "$@" "https://$API/images"; }
+k run own --image="mine/$OWN:1" --restart=Never -- sh -c 'cat /mine; ls /bin/vi 2>&1 | grep -c No' >/dev/null
+is "half an image is refused" "$(head -c 300000 "$T/own.tar" | images -T - -X POST | grep -c '"code": *400')" 1
+is "and so is another kind of file" "$(images -T /bin/ls -X POST | grep -c 'not an image archive')" 1
+is "and its layers are gone" "$(docker exec "$NAME" ls /var/lib/mini/layers | grep -c new)" 0
+images -T "$T/own.tar.gz" -X POST >/dev/null
+is "an image can be added" "$(images | grep -c "mine/$OWN:1")" 1
+k wait --for=jsonpath='{.status.phase}'=Succeeded pod/own --timeout=30s >/dev/null
+is "and the pod that waited for it runs" "$(k logs own | tr '\n' ' ')" "mine 1 "
+images -T "$T/own.tar" -X POST >/dev/null; is "again changes nothing" "$(images | grep -c "mine/$OWN:1")" 1
+is "only an administrator may" "$(curl -sk -o /dev/null -w '%{http_code}' -T "$T/own.tar" -X POST "https://$API/images")" 403

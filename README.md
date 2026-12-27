@@ -82,6 +82,23 @@ node build.mjs && node site.mjs && node serve.mjs   # then open http://localhost
 
 It has not been through Kubernetes' conformance tests.
 
+## Your own images
+
+The page can't download images, as registries such as Docker Hub don't let web pages read from them.
+So make a file of an image, and drop it on the page (or choose it under Examples):
+
+```sh
+docker pull --platform linux/arm64 nginx:alpine
+docker save --platform linux/arm64 nginx:alpine -o nginx.tar
+```
+
+Docker before version 28 has no `--platform` for `docker save`: leave it out there. The image has to be
+for linux/arm64 and small: all images together have about 125 MB, unpacked. The file goes nowhere but to
+the cluster in your browser, which keeps it for after a reload.
+
+Outside of a browser, an administrator can do the same while the cluster runs:
+`curl -T nginx.tar -X POST https://127.0.0.1:6443/images`, with the token and certificate of the kubeconfig.
+
 ## This or Tabernetes?
 
 [Tabernetes](https://github.com/jkroepke/tabernetes) also runs Kubernetes in a browser tab, from the
@@ -107,7 +124,7 @@ other programs.
 | --- | --- | --- |
 | Control plane | The real one | A reimplementation, about 10 MB with its Linux |
 | A pod | A Linux of its own | Processes in one shared Linux |
-| Images | From registries | From archives, built into the page |
+| Images | From registries | From files: drop what `docker save` wrote on the page |
 | After a reload | The cluster is still there, its pods start again | The same |
 | Nodes | Each tab, and machines with Docker | Simulated, in one Linux |
 | Outside of a browser | Not described | One program for Linux |
@@ -118,7 +135,7 @@ Tabernetes. (From its documentation, in December 2026.)
 ## The code
 
 `api.go` and `store.go` are the API server, `auth.go` its access control, `controllers.go` the controllers, `nodes.go` the nodes and the scheduler, `kubelet.go`,
-`container.go` and `image.go` run pods, `net.go` is the network and DNS, `metrics.go` measures what pods use, and tells the page of every change. `schema.txt` holds the
+`container.go`, `image.go` and `upload.go` run pods and take in images, `net.go` is the network and DNS, `metrics.go` measures what pods use, and tells the page of every change. `schema.txt` holds the
 fields of Kubernetes' protobuf messages, and `tools/schema.py` writes it. In the code, the
 program is called "mini". `web/` is the page: `build.mjs` makes its machine, `site.mjs` the site. Much of
 the page's layout comes from the browser demo of [nf-ga4gh](https://github.com/nextflow-io/nf-ga4gh) (Apache License 2.0),

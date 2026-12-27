@@ -5,7 +5,7 @@ import { onChange } from "./cluster.js";
 
 const NAME = "k8s-in-a-tab", STORE = "state", KEY = "cluster";
 const MOST = 32 * 2 ** 20;
-let vm = null, stopped = false;
+let vm = null, stopped = false, mine = false;
 
 async function store(mode, act) {
   const db = await new Promise((ok, fail) => {
@@ -40,15 +40,24 @@ async function take(line) {
   if (status.code !== 0) throw new Error(`${said} ${new TextDecoder().decode(bytes.slice(0, 500))}`);
   return new Uint8Array(bytes);
 }
-async function give(line, bytes) {
+export async function give(line, bytes) {
   const p = await vm.spawn("sh", ["-c", line], { pty: false });
-  const [, out, said, status] = await Promise.all([new Response(bytes).body.pipeTo(p.stdin), new Response(p.stdout).text(), new Response(p.stderr).text(), p.ended]);
+  const [, out, said, status] = await Promise.all([(bytes instanceof ReadableStream ? bytes : new Response(bytes).body).pipeTo(p.stdin), new Response(p.stdout).text(), new Response(p.stderr).text(), p.ended]);
   if (status.code !== 0) throw new Error(`${said} ${out}`);
+  return out;
 }
+// The images that were added (images.js) are kept as their files
+export const keepImage = async (names, file) => {
+  if (!mine || stopped) return false;
+  await store("readwrite", (s) => s.put({ names, file }, `image ${names[0]}`));
+  return true;
+};
+export const keptImages = async () => (mine ? store("readonly", (s) => s.getAll(IDBKeyRange.bound("image ", "image!"))) : []);
+export const dropImage = (name) => store("readwrite", (s) => s.delete(`image ${name}`));
 
 export const forget = async () => {
   stopped = true;
-  await store("readwrite", (s) => s.delete(KEY)).catch(console.debug);
+  await store("readwrite", (s) => s.clear()).catch(console.debug);
 };
 
 // Puts back what was kept, and keeps it from now on. True if there was something.
@@ -59,6 +68,7 @@ export async function keep(machine, toast) {
     toast("Another tab has your cluster. This one is new, and won't be kept.", 6);
     return false;
   }
+  mine = true;
   let back = false;
   try {
     const old = await store("readonly", (s) => s.get(KEY));

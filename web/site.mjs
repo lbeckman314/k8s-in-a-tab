@@ -60,7 +60,7 @@ console.log(`site in ${site}: the machine is a download of ${(info.compressedByt
 async function writeIcons() {
   const tabler = join(mods, "@tabler/icons");
   const names = ["apps", "arrow-bar-right", "chevron-right", "arrow-left", "code", "corner-down-left", "file-description", "flame", "help", "list-search", "logout", "logs", "maximize", "square-plus", "square-x", "switch-horizontal", "versions", "brand-github", "checklist", "clock", "database", "file-text", "gauge", "lock", "bolt", "bug", "chart-line", "file-code", "info-circle", "layout-columns", "layout-rows", "layout-sidebar-right-collapse",
-    "layout-sidebar-right-expand", "list-details", "message-report", "minus", "moon", "player-pause", "player-play", "player-stop", "plus", "refresh",
+    "layout-sidebar-right-expand", "list-details", "message-report", "minus", "package-import", "moon", "player-pause", "player-play", "player-stop", "plus", "refresh",
     "server-2", "sitemap", "steering-wheel", "sun", "terminal-2", "text-decrease", "text-increase", "trash", "world", "x"];
   const strokes = `fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`;
   const symbols = await Promise.all(names.map(async (name) => {

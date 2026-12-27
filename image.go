@@ -111,7 +111,7 @@ func getImage(ref string) (*image, error) {
 				continue
 			}
 			for _, l := range m.Layers {
-				d := dataDir + "/layers/" + strings.NewReplacer("blobs/sha256/", "", "/layer.tar", "").Replace(l)
+				d := layerDir(l)
 				i.layers = append(i.layers, d)
 				if _, err := os.Stat(d); err != nil {
 					want[l] = d

@@ -552,3 +552,10 @@ table { width: 100%; border-collapse: collapse; } th, td { text-align: left; pad
   @media (max-width: 345px) { #font-smaller, #font-larger { display: none; } }
 }
 @media (prefers-reduced-motion: reduce) { .moves * { animation: none !important; } }
+
+/* people's own images */
+#images .save { margin: .5rem 0; padding: .55rem .7rem; overflow-x: auto; border: 1px solid var(--line); border-radius: .5rem; font-size: .78rem; }
+#images .said { margin: .55rem 0 0; } #images .said.bad { color: var(--failing); }
+#images .own { list-style: none; margin: .4rem 0 0; padding: 0; } #images .own li { padding: .55rem 0; border-top: 1px solid var(--line); }
+[data-drop]::after { content: "Drop it to add the image"; position: fixed; inset: .6rem; z-index: 99; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 1rem;
+  background: color-mix(in srgb, var(--bg) 85%, transparent); font-weight: 600; pointer-events: none; }
