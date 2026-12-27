@@ -29,6 +29,9 @@ k wait --for=jsonpath='{.status.phase}'=Succeeded pod/c --timeout=30s >/dev/null
 is "a service answers by name" "$(k logs c)" "hello from a config map"
 is "a node port answers" "$(docker exec "$NAME" wget -qO- http://127.0.0.1:30080)" "hello from a config map"
 is "exec works" "$(k exec deploy/web -c web -- cat /data/sub/x)" prepared
+if docker exec "$NAME" test -f /sys/fs/cgroup/cgroup.controllers; then # web.yaml limits it to 32 MiB
+  is "a memory limit is set" "$(docker exec "$NAME" sh -c 'cat /sys/fs/cgroup/mini/*/web/memory.max' | sort -u)" 33554432
+else echo "skip   a memory limit is set: needs cgroups v2"; fi
 k delete -f - --timeout=30s < test/web.yaml >/dev/null
 k wait --for=delete pod -l app=web --timeout=45s >/dev/null
 is "deleting cleans up" "$(k get pods -l app=web -o name)" ""

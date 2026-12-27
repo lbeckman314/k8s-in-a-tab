@@ -70,6 +70,15 @@ func main() {
 	for _, d := range []string{"layers", "pods", "volumes"} {
 		must(os.MkdirAll(dataDir+"/"+d, 0o755))
 	}
+	if _, err := os.Stat("/sys/fs/cgroup/cgroup.type"); err == nil {
+		// In a container this is not the real root, and a group with processes of its own
+		// can't share out memory among its children.
+		os.Mkdir("/sys/fs/cgroup/init", 0o755)
+		b, _ := os.ReadFile("/sys/fs/cgroup/cgroup.procs")
+		for _, p := range strings.Fields(string(b)) {
+			os.WriteFile("/sys/fs/cgroup/init/cgroup.procs", []byte(p), 0)
+		}
+	}
 	os.MkdirAll(cgroot, 0o755)
 	for _, d := range []string{"/sys/fs/cgroup", cgroot} {
 		for _, c := range []string{"+memory", "+cpu", "+pids"} {
