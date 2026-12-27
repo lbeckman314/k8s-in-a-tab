@@ -109,13 +109,10 @@ button:focus-visible, .icon-button:focus-visible, #splitter:focus-visible { outl
 /* Until the machine has started: an animation (loading.js), then the terminal */
 #terminal { transition: opacity .5s; }
 #terminal.waiting { opacity: 0; pointer-events: none; }
-#loading {
-  position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center;
-  padding: 1.5rem; text-align: center; color: var(--term-fg);
-}
-#loading[hidden] { display: none; }
-#animation { position: absolute; inset: 3.25rem 0 0; width: 100%; height: calc(100% - 3.25rem); }
-#animation[hidden] { display: none; }
+/* as if K9s' tabs were over it and its keys under it: the picture stays in place from one to the other */
+#loading.wait { z-index: 1; padding-block: 6.95rem 5.77rem; }
+.wait small { min-height: 1.5em; }
+#loading[data-failed] > :not(#error) { display: none; }
 #error { max-width: 34rem; }
 #error-text { margin: 0 0 .75rem; color: #ff8a80; }
 #try-again { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
@@ -152,6 +149,7 @@ button:focus-visible, .icon-button:focus-visible, #splitter:focus-visible { outl
 }
 #toast[hidden], #toast:not(.loading) progress { display: none; }
 #toast p { position: relative; margin: 0; }
+:root[data-view="terminal"]:has(#loading:not([hidden])) #toast.loading { display: none; } /* it says so itself */
 #toast.loading { width: 21rem; font-variant-numeric: tabular-nums; }
 #toast progress { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; -webkit-appearance: none; appearance: none; background: var(--unfilled); }
 #toast { --unfilled: color-mix(in srgb, var(--accent) 45%, #fff); }
@@ -307,8 +305,7 @@ dialog details p { margin: .4rem 0; }
   .tools { grid-area: tools; padding: .15rem .25rem; gap: 0; }
   .bar .tools button { width: 2.75rem; height: 2.75rem; padding: 0; justify-content: center; border-color: transparent; }
   #terminal, :root[data-typing] #terminal { grid-area: term; position: relative; inset: auto; margin: .25rem .25rem .25rem .6rem; min-width: 0; min-height: 0; }
-  #loading { grid-area: term; position: relative; }
-  #animation { inset: 0; height: 100%; }
+  #loading.wait { grid-area: term; position: relative; padding-block: 4.56rem 1.56rem; }
   /* like the keys of tmux and K9s: icons over their labels, as wide */
   .commands { grid-area: commands; z-index: 3; justify-self: center; width: min(30rem, calc(100% - 1rem)); margin: .3rem .5rem .55rem; min-width: 0; border-radius: 1.4rem; }
   .bar .commands button { flex: 1 1 0; min-width: 0; min-height: 2.6rem; flex-direction: column; justify-content: center; gap: .1rem; padding: .25rem 0; border-radius: 1.1rem; font-size: .68rem; line-height: 1.2; }
@@ -396,14 +393,15 @@ dialog details { margin-top: 0; } #how > summary { margin-right: 2rem; font-size
 #k9s-view { background: var(--term); }
 .k9s-box { position: relative; flex: 1; min-height: 0; }
 #k9s { position: absolute; inset: .5rem .35rem .25rem .6rem; touch-action: pinch-zoom; }
-#k9s-wait { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; padding: 1.5rem; text-align: center; color: var(--term-fg); background: var(--term); font-size: .9rem; }
-#k9s-wait[hidden], #k9s-wait [hidden] { display: none; } #k9s-wait p { margin: 0; }
-#k9s-wait canvas { position: absolute; inset: 0; width: 100%; height: 100%; } #k9s-wait div { flex: 1 1 0; min-height: 0; max-height: 25rem; width: 100%; } #k9s-wait > :not(canvas) { position: relative; } #k9s-wait :is(p, small):not([hidden]) { background: var(--term); box-shadow: 0 0 .5rem .45rem var(--term); } #k9s-wait div:not([hidden]) ~ small { margin-bottom: clamp(0rem, 6vh, 4rem); }
-#k9s-wait progress { width: min(21rem, 80%); height: .55rem; margin-top: .3rem; border: 0; border-radius: 999px; overflow: hidden; -webkit-appearance: none; appearance: none; accent-color: var(--accent); background: rgb(255 255 255 / .16); }
-#k9s-wait progress::-webkit-progress-bar { background: transparent; } #k9s-wait progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; transition: width .3s; } #k9s-wait progress::-moz-progress-bar { background: var(--accent); }
-#k9s-wait progress:not([value])::before { content: ""; display: block; width: 30%; height: 100%; border-radius: 999px; background: var(--accent); animation: along 1.4s ease-in-out infinite alternate; } @keyframes along { from { translate: 0; } to { translate: 233%; } }
-#k9s-wait p ~ small { color: var(--term-fg); opacity: .75; font-variant-numeric: tabular-nums; }
-#k9s-wait .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+/* What shows while the machine or K9s is on its way: a picture (loading.js), what it is, and how far */
+.wait { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; padding: 1.5rem; text-align: center; color: var(--term-fg); background: var(--term); font-size: .9rem; }
+.wait[hidden], .wait [hidden] { display: none; } .wait p { margin: 0; }
+.wait canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .wait .pic { flex: 1 1 0; min-height: 0; max-height: 25rem; width: 100%; } .wait > :not(canvas) { position: relative; } .wait :is(p, small):not([hidden]) { background: var(--term); box-shadow: 0 0 .5rem .45rem var(--term); } .wait .pic:not([hidden]) ~ small { margin-bottom: clamp(0rem, 6vh, 4rem); }
+.wait progress { width: min(21rem, 80%); height: .55rem; margin-top: .3rem; border: 0; border-radius: 999px; overflow: hidden; -webkit-appearance: none; appearance: none; accent-color: var(--accent); background: rgb(255 255 255 / .16); }
+.wait progress::-webkit-progress-bar { background: transparent; } .wait progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; transition: width .3s; } .wait progress::-moz-progress-bar { background: var(--accent); }
+.wait progress:not([value])::before { content: ""; display: block; width: 30%; height: 100%; border-radius: 999px; background: var(--accent); animation: along 1.4s ease-in-out infinite alternate; } @keyframes along { from { translate: 0; } to { translate: 233%; } }
+.wait p ~ small { color: var(--term-fg); opacity: .75; font-variant-numeric: tabular-nums; }
+.wait .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .k9s-top { flex: none; padding: .5rem .6rem .35rem; }
 .k9s-top .segments button { color: var(--bar-fg); border-color: rgb(255 255 255 / .25); background: transparent; } .k9s-top .segments [aria-pressed="true"] { background: rgb(255 255 255 / .16); color: #fff; }
 /* its web view */

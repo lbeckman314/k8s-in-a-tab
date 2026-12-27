@@ -138,8 +138,8 @@ docker save --platform linux/arm64 nginx:alpine -o nginx.tar</code></pre>
       </header>
 
       <div id="terminal" class="waiting"></div>
-      <div id="loading">
-        <canvas id="animation" aria-hidden="true"></canvas>
+      <div id="loading" class="wait">
+        <canvas aria-hidden="true"></canvas><div class="pic"></div><p role="status"></p><progress max="1" aria-label="Loading the machine"></progress><small></small>
         <div id="error" role="alert" hidden>
           <p id="error-text"></p>
           <button id="try-again" class="primary" type="button" hidden>Try again</button>
@@ -195,7 +195,7 @@ docker save --platform linux/arm64 nginx:alpine -o nginx.tar</code></pre>
         <div id="k9s-web" hidden></div>
         <div class="k9s-box">
           <div id="k9s"></div>
-          <div id="k9s-wait"><canvas aria-hidden="true" hidden></canvas><div hidden></div><p>K9s starts once the machine is ready.</p><progress max="1" aria-label="Loading K9s" hidden></progress><small hidden></small><button type="button" class="primary" hidden>Start K9s</button></div>
+          <div id="k9s-wait" class="wait"><canvas aria-hidden="true" hidden></canvas><div class="pic" hidden></div><p>K9s starts once the machine is ready.</p><progress max="1" aria-label="Loading K9s" hidden></progress><small hidden></small><button type="button" class="primary" hidden>Start K9s</button></div>
         </div>
         <div id="k9s-keys" role="toolbar" aria-label="K9s">
           <button type="button" data-keys="&#27;" title="Back (Esc)" aria-label="Back (Esc)"><svg class="icon" aria-hidden="true"><use href="icons.svg#arrow-left"/></svg><span>Back</span></button>

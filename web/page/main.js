@@ -29,18 +29,20 @@ let term, k9s = null;
 const terminals = () => [term, k9s?.term].filter(Boolean);
 const focusTerminal = () => touch.matches || $("terminal").classList.contains("waiting") || term?.focus(); // it would open a touch screen's keyboard
 
-// How far the machine has got: the pill fills up, and the wheel takes its colour
+// How far the machine has got: under the wave, and in the pill where another view covers that
 let loading = null, pending = null;
 function status(stage, detail = "") {
   $("error").hidden = true;
+  delete $("loading").dataset.failed;
   showToast();
   if (pending) [stage, detail] = [`Up next: ${pending}`, ""];
-  const [first, second] = $("toast-text").children;
-  if (first.textContent !== stage) first.textContent = stage;
-  second.textContent = detail;
+  for (const [first, second] of [$("toast-text").children, $("loading").querySelectorAll("p[role], small")]) {
+    if (first.textContent !== stage) first.textContent = stage;
+    second.textContent = detail;
+  }
 }
 function progress(fraction) {
-  $("progress").value = fraction;
+  $("progress").value = $("loading").querySelector("progress").value = fraction;
   loading?.progress(fraction);
 }
 report({ status, progress });
@@ -74,7 +76,7 @@ function toast(text, seconds = 6) {
 function failed(text) {
   loading?.stop();
   loading = null;
-  $("animation").hidden = true;
+  $("loading").dataset.failed = "";
   $("toast").hidden = true;
   $("terminal").classList.add("waiting");
   $("loading").hidden = false;
@@ -85,8 +87,8 @@ function failed(text) {
 }
 const covered = () => $("about").open || $("examples").open;
 function animate() {
-  $("animation").hidden = false;
-  loading = startLoading($("animation"), covered);
+  const [picture, box] = $("loading").children;
+  loading = startLoading(picture, () => covered() || (phone.matches && root.dataset.view !== "terminal"), box);
 }
 function offerReload(keep) {
   $("try-again").hidden = false;
@@ -403,7 +405,8 @@ function openTerminal(box, options) {
   return { t, fit };
 }
 
-// K9s, in its tab: it starts the first time that is opened
+// K9s, in its tab: it starts the first time that is opened. Its program is downloaded
+// before that, once the machine is up, unless the browser is to save data.
 const K9S_BYTES = 60e6; // of the disk that it reads to start
 function setUpK9s(vm) {
   const wait = $("k9s-wait"), [picture, box, text, bar, detail, start] = wait.children;
@@ -417,10 +420,21 @@ function setUpK9s(vm) {
     drawing = null;
   };
   // K9s is on the machine's disk, which is downloaded where it is read: steady.js, in unkernel's worker, says how much
-  let got = 0;
+  let got = 0, ahead = false, here = false; // its program: being read before it is needed, and all of it read
+  const net = navigator.connection;
+  async function fetchAhead() {
+    if (pty || mode === "web" || net?.saveData || net?.type === "cellular" || /2g|3g/.test(net?.effectiveType)) return;
+    ahead = true;
+    got = 0;
+    const { exitCode } = await vm.exec("nice", ["-n", "19", "sh", "-c", "cat $(which k9s) > /dev/null"]);
+    here = exitCode === 0;
+  }
   new BroadcastChannel("k8s-in-a-tab-disk").onmessage = ({ data }) => {
     got += data;
-    if (wait.hidden || bar.hidden) return;
+    if (!wait.hidden && !bar.hidden) far();
+  };
+  const far = () => {
+    if (here) got = Math.max(got, K9S_BYTES);
     bar.value = Math.min(got / K9S_BYTES, 0.97); // the rest is for it to start
     drawing?.progress(bar.value);
     const mb = Math.round(got / 1e6), all = Math.round(K9S_BYTES / 1e6);
@@ -430,11 +444,12 @@ function setUpK9s(vm) {
   async function open() {
     if (pty) return;
     say("Loading K9s…");
-    got = 0;
+    if (!ahead) got = 0;
     bar.removeAttribute("value"); // moves, until something comes
     detail.textContent = `About ${Math.round(K9S_BYTES / 1e6)} MB, the first time`;
     picture.hidden = box.hidden = bar.hidden = detail.hidden = false;
     drawing = startLoading(picture, () => !visible("k9s") || covered(), box);
+    if (ahead) far();
     if (!k9s) {
       k9s = {};
       const opened = openTerminal($("k9s"), { fontSize: phone.matches ? 12 : 13 });
@@ -496,6 +511,7 @@ function setUpK9s(vm) {
   }
   document.addEventListener("viewchange", maybe);
   change(mode);
+  setTimeout(() => fetchAhead().catch(console.debug), 1500); // after what is typed first
 }
 
 let ctrl = false;
@@ -661,6 +677,7 @@ async function main() {
 
   // The machine is up
   note("running the cluster");
+  if (root.dataset.view === "terminal") $("toast").hidden = true; // it was not seen
   $("loading").hidden = true;
   $("terminal").classList.remove("waiting");
   term.options.disableStdin = false;

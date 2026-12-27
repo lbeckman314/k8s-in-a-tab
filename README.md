@@ -10,7 +10,7 @@ enough for Linux running in a web page, compiled to WebAssembly by
 - a terminal with `kubectl`, and [tmux](https://github.com/tmux/tmux) to split it,
 - a live diagram of what is in the cluster, and of which pod is on which of its simulated nodes: stop one, and watch its pods move. Click anything in it for its state, logs, events and YAML, to
   scale or delete it, or to find out why it fails,
-- [K9s](https://k9scli.io), about 60 MB more when it first opens, and a web view with the same keys, which needs no download,
+- [K9s](https://k9scli.io), about 60 MB more, downloaded once the cluster is up (or when it first opens, if the browser is set to save data), and a web view with the same keys, which needs no download,
 - your cluster kept in the browser between reloads: objects, volumes and your files, in tens of kilobytes,
 - charts of what the machine and the pods use, and the cluster's events.
 

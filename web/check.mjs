@@ -31,6 +31,7 @@ const clear = (page) => page.evaluate(() => {
 async function open(size) {
   const { touch, ...viewport } = SIZES[size], phone = !!touch;
   const context = await browser.newContext({ viewport, isMobile: phone, hasTouch: phone });
+  if (phone) await context.addInitScript(() => Object.defineProperty(navigator, "connection", { value: { saveData: true } })); // K9s isn't downloaded ahead
   const report = (ok, what) => { console.log(ok ? "ok    " : "FAILED", `${size}: ${what}`); failed ||= !ok; };
   const newPage = async () => {
     const page = await context.newPage();
@@ -180,7 +181,8 @@ async function visit(size) {
     return document.querySelector("#dog span").textContent === "z" && dog.right > floor.right - 3;
   });
   await tab("k9s");
-  await until("K9s' download shows how far it is", () => /^\d+ of about \d+ MB/.test(document.querySelector("#k9s-wait small").textContent) && document.querySelector("#k9s-wait progress").value > 0);
+  if (phone) await until("K9s' download shows how far it is", () => /^\d+ of about \d+ MB/.test(document.querySelector("#k9s-wait small").textContent) && document.querySelector("#k9s-wait progress").value > 0);
+  else report(await page.evaluate(() => document.querySelector("#k9s-wait small").textContent === "This takes a moment"), "K9s was downloaded ahead");
   await until("K9s lists the pods", shows, ["k9s", "READY"]);
   await fits("K9s");
   await page.evaluate(() => demo.k9s.input(":quit\r"));

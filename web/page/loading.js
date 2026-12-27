@@ -95,14 +95,17 @@ function scene(c, t) {
   c.setLineDash([]);
 }
 
-// Gulls that cross the sky, behind the wave. They are too small to paint: these are their
-// pixels, with the wings up, level and down. `n` is half the picture, in pixels.
+// Gulls, each of which circles about a place of its own: it beats its wings to climb, and
+// glides down again. They are too small to paint: these are their pixels, with the wings
+// up, level and down. `n` is half the picture, in pixels.
 const GULL = [["#.....#", ".##.##.", "...#..."], [".......", "###.###", "...#..."], [".......", "..###..", "##.#.##"]];
 function gulls(c, n, t) {
   c.fillStyle = ink(FOAM);
   c.globalCompositeOperation = "destination-over";
-  for (const [i, [high, fast]] of [[0.6, 7], [0.32, 6], [0.12, 5]].entries()) {
-    const left = Math.round(n * 2 - ((t * fast + 14 + i * 21) % (n * 2.3))), up = Math.round(n - high * n + Math.sin(t * 0.9 + i * 2)), wings = GULL[[0, 1, 2, 1][Math.floor(t * 4 + i * 1.5) % 4]];
+  for (const [i, [x0, y0, pace]] of [[0.5, -0.57, 0.75], [0.62, -0.17, 0.6], [0.02, -0.1, 0.68]].entries()) {
+    const at = t * pace + i * 2.1, climbs = Math.cos(at * 2) < 0.2; // it goes in a flat figure of eight
+    const left = Math.round(n * (1 + x0 + 0.13 * Math.sin(at)) - 3.5), up = Math.round(n * (1 + y0 + 0.07 * Math.sin(at * 2)));
+    const wings = GULL[climbs ? [0, 1, 2, 1][Math.floor(t * 6 + i) % 4] : 1];
     wings.forEach((row, y) => [...row].forEach((dot, x) => dot === "#" && c.fillRect(left + x, up + y, 1, 1)));
   }
   c.globalCompositeOperation = "source-over";
