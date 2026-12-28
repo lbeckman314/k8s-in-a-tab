@@ -52,7 +52,7 @@ async function open(size) {
     const exec = (line) => page.evaluate((line) => demo.vm.exec("sh", ["-c", line]).then((r) => (r.stdout + r.stderr).trim()), line);
     return { page, phone, until, tab, exec, report };
   };
-  return { newPage, tools, report, context };
+  return { newPage, tools, report };
 }
 const shows = ([which, text]) => {
   const t = globalThis.demo?.[which], b = t?.buffer.active;
@@ -176,9 +176,9 @@ async function visit(size) {
 
   await page.locator("#dog button").dispatchEvent("click");
   await until("the dog can be petted", () => document.querySelector("#dog span").textContent === "♥");
-  await page.click("#dog-toggle");
+  await page.locator("#dog-toggle").dispatchEvent("click"); // hidden for now
   await until("leaves by jet pack", () => document.getElementById("dog").hidden);
-  await page.click("#dog-toggle");
+  await page.locator("#dog-toggle").dispatchEvent("click"); // hidden for now
   await until("comes back by parachute", () => !document.getElementById("dog").hidden && document.getElementById("dog").dataset.flies === "chute");
   await until("and lands", () => !document.getElementById("dog").dataset.flies && document.querySelector("#dog button").getBoundingClientRect().bottom <= innerHeight);
   await page.locator("#terminal textarea").first().dispatchEvent("keydown", { key: "Shift" });
@@ -351,6 +351,26 @@ async function ownImage(size) {
   report(/from my image/.test(again), `after a reload the pod runs again${/from my image/.test(again) ? "" : `: ${again}`}`);
 }
 
+// K9s is downloaded once: a second visit has it in the browser's storage
+async function keeps(size) {
+  const { newPage, tools } = await open(size), { page, until, tab, report } = tools(await newPage());
+  await page.addInitScript(() => {
+    localStorage.setItem("k8s-in-a-tab-about", "skip");
+    globalThis.came = [0, 0]; // bytes: downloaded, kept
+    new BroadcastChannel("k8s-in-a-tab-disk").onmessage = ({ data }) => { came[data.kept ? 1 : 0] += data.bytes / 1e6; };
+    addEventListener("DOMContentLoaded", () => new MutationObserver(() => { globalThis.said = `${globalThis.said ?? ""}|${document.querySelector("#k9s-wait small").textContent}`; }).observe(document.getElementById("k9s-wait"), { subtree: true, childList: true, characterData: true }));
+  });
+  for (const time of ["first", "second"]) {
+    await (time === "first" ? page.goto(url) : page.reload());
+    await until(`a ${time} visit`, ready);
+    await tab("k9s");
+    await until("K9s opens", shows, ["k9s", "READY"]);
+    await page.waitForTimeout(2000);
+    const { came: [got, had], said } = await page.evaluate(() => ({ came, said: /the first time/.test(globalThis.said) }));
+    report(time === "first" ? got > 50 : got < 6 && had > 50 && !said, `${got.toFixed(1)} MB of the disk downloaded, and ${had.toFixed(1)} MB kept${said ? ", with word of a first time" : ""}`);
+  }
+}
+
 // Every example, and the commands to go on with: they are only there once they work
 async function examples(size, list) {
   const { newPage, tools } = await open(size), { page, phone, until, tab, report } = tools(await newPage());
@@ -374,7 +394,7 @@ async function examples(size, list) {
       report(!code && said && !/No resources found|^Error/m.test(said), `works${code ? `: ${said}` : ""}`);
     }
     if (e === list[0]) {
-      const [command] = e.then.at(-1);
+      const [command] = e.then.find(([, works]) => !works); // one that stays
       await tab("diagram");
       await until("the diagram has them too", offered, command);
       report(await page.evaluate(() => { const n = document.querySelector("#diagram-view .next"); return document.documentElement.scrollWidth <= innerWidth && n.getBoundingClientRect().right <= innerWidth + 1; }), "in a row that fits");
@@ -397,18 +417,18 @@ async function link(size) {
   await page.goto(url);
   await first.until("a page to share", ready);
   await page.click("#about .dialog-close button");
-  for (const id of ["font-larger", "font-larger", "dog-toggle", "theme"]) await page.click(`#${id}`);
+  for (const id of ["font-larger", "font-larger", "dog-toggle", "theme"]) await page.locator(`#${id}`).dispatchEvent("click");
   if (!phone) await page.locator("#splitter").press("Shift+ArrowLeft");
   await tab("diagram");
   await page.click('[data-as="nodes"]');
   await page.click("#diagram-view .check input");
   await tab("k9s");
   await page.click('[data-k9s="web"]');
-  await a.context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.evaluate(() => { navigator.clipboard.writeText = async (text) => { globalThis.copied = text; }; }); // the pages share one clipboard
   if (phone) await page.click("#about-open").then(() => page.click("#share-this"));
   else await page.click("#share-open");
   await first.until("a click copies a link", () => /copied/.test(document.getElementById("toast-text").innerText));
-  const plain = await page.evaluate(() => navigator.clipboard.readText()), made = `${plain}&run=web.yaml`, wanted = await page.evaluate(looks);
+  const plain = await page.evaluate(() => globalThis.copied), made = `${plain}&run=web.yaml`, wanted = await page.evaluate(looks);
   report(/tab=k9s&diagram=nodes&system=on&k9s=web&(panel=\d+&)?theme=dark&font=16&dog=off$/.test(plain), `the setup is in it: ${plain.slice(url.length)}`);
   await page.close();
 
@@ -432,7 +452,7 @@ async function link(size) {
 
 const ended = await Promise.allSettled([visit("desktop"), visit("phone"), crash(), ownImage("desktop"), ownImage("phone")]);
 ended.push(...await Promise.allSettled([link("desktop"), link("phone")])); // each has a machine, so not all at once
-ended.push(...await Promise.allSettled([examples("desktop", EXAMPLES.slice(0, 5)), examples("phone", EXAMPLES.slice(5))]));
+ended.push(...await Promise.allSettled([examples("desktop", EXAMPLES.slice(0, 5)), examples("phone", EXAMPLES.slice(5)), keeps("desktop"), keeps("phone")]));
 for (const { reason } of ended) if (reason) { failed = true; console.log("FAILED", reason.message); }
 await browser.close();
 server.kill();

@@ -200,7 +200,7 @@ export function reloadForIsolation(worker) {
 // Starts the page afresh, without its worker and, unless told to keep it, its download.
 export async function startAfresh(keep = false) {
   sessionStorage.removeItem(RELOADS);
-  if (!keep) await globalThis.caches?.delete(KEPT).catch(() => {});
+  if (!keep) for (const name of await globalThis.caches?.keys().catch(() => []) ?? []) if (name === KEPT || name.startsWith(`${KEPT}-disk-`)) await caches.delete(name).catch(() => {}); // the disk: keep.js
   const worker = await navigator.serviceWorker?.getRegistration().catch(() => {});
   await worker?.unregister().catch(() => {});
   location.reload();

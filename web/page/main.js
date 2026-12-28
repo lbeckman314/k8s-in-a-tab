@@ -467,8 +467,9 @@ function setUpK9s(vm) {
     drawing?.stop();
     drawing = null;
   };
-  // K9s is on the machine's disk, which is downloaded where it is read: steady.js, in unkernel's worker, says how much
-  let got = 0, ahead = false, here = false; // its program: being read before it is needed, and all of it read
+  // K9s is on the machine's disk, which is downloaded where it is read, and kept: steady.js and keep.js, in unkernel's worker, say how much
+  let got = 0, fresh = 0, // the bytes, and those that weren't kept: a few can be missing
+    ahead = false, here = false; // its program: being read before it is needed, and all of it read
   const net = navigator.connection;
   async function fetchAhead() {
     if (pty || mode === "web" || net?.saveData || net?.type === "cellular" || /2g|3g/.test(net?.effectiveType)) return;
@@ -477,8 +478,9 @@ function setUpK9s(vm) {
     const { exitCode } = await vm.exec("nice", ["-n", "19", "sh", "-c", "cat $(which k9s) > /dev/null"]);
     here = exitCode === 0;
   }
-  new BroadcastChannel("k8s-in-a-tab-disk").onmessage = ({ data }) => {
-    got += data;
+  new BroadcastChannel("k8s-in-a-tab-disk").onmessage = ({ data: { bytes, kept } }) => {
+    got += bytes;
+    if (!kept) fresh += bytes;
     if (!wait.hidden && !bar.hidden) far();
   };
   const far = () => {
@@ -487,14 +489,14 @@ function setUpK9s(vm) {
     drawing?.progress(bar.value);
     const mb = Math.round(got / 1e6), all = Math.round(K9S_BYTES / 1e6);
     text.textContent = mb < all ? "Loading K9s…" : "Starting K9s…";
-    detail.textContent = mb < all ? `${mb} of about ${all} MB, the first time` : "This takes a moment";
+    detail.textContent = fresh > K9S_BYTES / 10 && mb < all ? `${mb} of about ${all} MB, the first time` : "This takes a moment";
   };
   async function open() {
     if (pty) return;
     say("Loading K9s…");
     if (!ahead) got = 0;
     bar.removeAttribute("value"); // moves, until something comes
-    detail.textContent = `About ${Math.round(K9S_BYTES / 1e6)} MB, the first time`;
+    detail.textContent = "This takes a moment";
     picture.hidden = box.hidden = bar.hidden = detail.hidden = false;
     drawing = startLoading(picture, () => !visible("k9s") || covered(), box);
     if (ahead) far();

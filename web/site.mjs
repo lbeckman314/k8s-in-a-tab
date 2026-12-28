@@ -89,7 +89,7 @@ async function writeIcons(site) {
 // next to the memory itself: twice over is more than a phone gives a page.
 // These let the page pass the snapshot in pieces (snapshot.memory.records),
 // which unkernel's worker copies into place one at a time, freeing each.
-// And the worker reads the disk with page/steady.js: a read that fails, as when
+// And the worker keeps what it reads of the disk (page/keep.js), and reads it with page/steady.js: a read that fails, as when
 // a phone's page was left for another app, breaks the machine.
 // They fit the version package.json pins; one that no longer fits stops the
 // build here.
@@ -105,10 +105,11 @@ async function patchUnkernel(site) {
     "if (!(m.buffer instanceof ArrayBuffer)) return [sentSnapshot(s), []];",
     "if (!(m.buffer instanceof ArrayBuffer)) return [sentSnapshot(s), (m.records ?? []).map((r) => r.buffer)];");
   const { steady } = await import("./page/steady.js");
-  if (/["\\]/.test(steady)) throw new Error('page/steady.js: no " or \\ in steady(), which goes into a string');
-  // on one line: without its comments
-  const source = String(steady).replace(/\/\/.*$/gm, "").replace(/\s*\n\s*/g, " ");
-  await patch("web.mjs", "/*unkernel-worker:web*/", `/*unkernel-worker:web*/{const said=new BroadcastChannel(\`k8s-in-a-tab-disk\`);self.fetch=(${source})({tries:40,read:(n)=>said.postMessage(n)});}`);
+  const { keeping } = await import("./page/keep.js");
+  if (/["\\]/.test(`${steady}${keeping}`)) throw new Error('page/steady.js, page/keep.js: no " or \\ in steady() and keeping(), which go into a string');
+  // on one line: without their comments
+  const [again, keep] = [steady, keeping].map((f) => String(f).replace(/\/\/.*$/gm, "").replace(/\s*\n\s*/g, " "));
+  await patch("web.mjs", "/*unkernel-worker:web*/", `/*unkernel-worker:web*/{const said=new BroadcastChannel(\`k8s-in-a-tab-disk\`);self.fetch=(${keep})((${again})({tries:40,read:(bytes)=>said.postMessage({bytes})}),(bytes)=>said.postMessage({bytes,kept:true}));}`);
   // the worker's restoreSnapshotMemory(memory, snapshot memory, end of what the
   // kernel's module put there). The worker is in a string: no " or \ in here.
   const restore = "function ms(e,t,n=e.byteLength){";
