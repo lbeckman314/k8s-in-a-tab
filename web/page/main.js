@@ -3,18 +3,18 @@
 import { checkSupport, createKernel } from "./unkernel/web.mjs";
 import { Terminal } from "./xterm/xterm.mjs";
 import { FitAddon } from "./xterm/addon-fit.mjs";
-import { cluster, follow, icon } from "./cluster.js";
+import { cluster, follow, icon, onChange } from "./cluster.js";
 import { setUpDiagram } from "./diagram.js";
 import { setUpK9sWeb } from "./k9s-web.js";
 import { setUpImages } from "./images.js";
 import { forget, keep } from "./state.js";
 import { setUpEvents } from "./events.js";
-import { BASICS, CHAOS, CLEAR, colored, commandOf, EXAMPLES } from "./examples.js";
+import { BASICS, CHAOS, colored, commandOf, EXAMPLES, nextOf } from "./examples.js";
 import { startDog } from "./dog.js";
 import { startLoading } from "./loading.js";
 import { download, fetchSteadily, get, reloadForIsolation, report, startAfresh, startWorker } from "./machine.js";
 import { setUpMetrics } from "./metrics.js";
-import { linked, setUpShare, unlink } from "./share.js";
+import { copyLink, linked, unlink } from "./share.js";
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
@@ -86,7 +86,7 @@ function failed(text) {
   $("error").hidden = false;
   showView("terminal");
 }
-const covered = () => ["about", "examples", "share"].some((id) => $(id).open);
+const covered = () => ["about", "examples"].some((id) => $(id).open);
 function animate() {
   const [picture, box] = $("loading").children;
   loading = startLoading(picture, () => covered() || (phone.matches && root.dataset.view !== "terminal"), box);
@@ -327,8 +327,6 @@ function setUpDialogs() {
     $("new-cluster").textContent = "Really delete this one?";
     setTimeout(() => { delete $("new-cluster").dataset.sure; $("new-cluster").textContent = "Start a new cluster"; }, 4000);
   };
-  $("clear").dataset.cmd = CLEAR;
-  $("clear").title = CLEAR;
 }
 
 // The setup that a link has (share.js), as far as it is not what a first visit has
@@ -346,12 +344,10 @@ function setup() {
     dog: set($("dog-toggle").ariaPressed, "true") && "off",
   };
 }
-const EXAMPLE_NAMES = EXAMPLES.map((e) => [e.file, `${e.name} (${e.file})`]);
 function setUpSharing() {
-  const open = setUpShare($("share"), { setup, examples: EXAMPLE_NAMES });
-  $("share-open").onclick = open;
-  $("share-this").onclick = () => { $("about").close(); open(); };
-  $("share").addEventListener("close", focusTerminal);
+  const copy = () => copyLink(setup(), (text) => toast(text, 3));
+  $("share-open").onclick = copy;
+  $("share-this").onclick = () => { $("about").close(); copy(); };
 }
 
 const images = setUpImages($("images"), { open: () => { $("about").close(); if (!$("examples").open) openExamples(); } });
@@ -364,7 +360,7 @@ function openExamples() {
       $("basics").append(button, " ");
     }
     for (const example of EXAMPLES) {
-      const { file, name, text, then } = example, command = commandOf(example);
+      const { file, name, text } = example, command = commandOf(example);
       const li = document.createElement("li");
       if (example.chaos) li.className = "chaos";
       li.innerHTML = `<h3>${name} <code>${file}</code>${example.chaos ? ` <span class="tag">${icon(CHAOS)}fails on purpose</span>` : ""}</h3><p></p><div class="example-buttons">
@@ -381,12 +377,20 @@ function openExamples() {
         look.lastChild.data = box.hidden ? "Show the file" : "Hide the file";
         if (!code.firstChild) code.replaceChildren(colored(await get(`examples/${file}`, (res) => res.text()).catch((err) => `${err.message}`)));
       };
-      for (const next of then) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.textContent = button.dataset.cmd = next;
-        li.querySelector(".example-then").append(button, " ");
-      }
+      const more = li.querySelector(".example-then"), next = () => { // only what works by now
+        const commands = nextOf(example), said = commands.join("\n");
+        more.hidden = !said;
+        if (more.last === said) return;
+        more.last = said;
+        more.replaceChildren("Then try ", ...commands.flatMap((command) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = button.dataset.cmd = command;
+          return [button, " "];
+        }));
+      };
+      onChange((what) => what.has("objects") && next());
+      next();
       $("examples-list").append(li);
     }
   }

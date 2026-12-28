@@ -2,7 +2,7 @@
 // whatever was clicked.
 import { all, allNodes, childrenOf, cluster, cpu, esc, exec, find, icon, isControl, isSystem, labelsOf, matches, mem, nameOf, nsOf, onChange, ownerOf, podsOn, stateOf, STOP, stopped, usageOf } from "./cluster.js";
 import { setUpDetails } from "./details.js";
-import { nothing } from "./examples.js";
+import { nothing, setUpNext } from "./examples.js";
 
 export const SHORT = {
   Pod: "pod", Deployment: "deploy", ReplicaSet: "rs", StatefulSet: "sts", DaemonSet: "ds", Job: "job", CronJob: "cron", Service: "svc", Ingress: "ing",
@@ -134,6 +134,7 @@ export function setUpDiagram(view, { run, visible, toast, showTerminal }) {
     details.open(x);
     requestAnimationFrame(() => view.querySelector(`.apps [data-uid="${uid}"], .others [data-uid="${uid}"], .nodes-area [data-uid="${uid}"]`)?.scrollIntoView({ block: "nearest" }));
   }
+  setUpNext(view, run);
   view.addEventListener("click", (e) => {
     const el = e.target.closest("[data-uid]");
     if (el) {

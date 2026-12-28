@@ -1,7 +1,7 @@
 // The Events tab: what the cluster did and what went wrong, latest first.
 import { ago, all, cluster, esc, find, onChange } from "./cluster.js";
 import { eventTime, times } from "./details.js";
-import { nothing } from "./examples.js";
+import { nothing, setUpNext } from "./examples.js";
 
 export function setUpEvents(view, { visible, open, toast, run }) {
   view.innerHTML = `<div class="tool-row"><span class="node-line"></span><label class="check"><input type="checkbox"> Problems only</label></div><div class="map-area"><div class="map-empty"></div></div><ul class="events"></ul>`;
@@ -36,6 +36,7 @@ export function setUpEvents(view, { visible, open, toast, run }) {
     if (x) open(x.uid);
     else toast(`${el.dataset.kind} ${el.dataset.name} is gone from the cluster.`);
   };
+  setUpNext(view, run);
   only.onchange = draw;
   onChange(draw);
   setInterval(() => document.hidden || draw(), 5000); // the times

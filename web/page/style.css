@@ -183,12 +183,6 @@ button:focus-visible, .icon-button:focus-visible, #splitter:focus-visible { outl
 .pane-actions [hidden] { display: none; }
 .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .view[hidden] { display: none; }
-/* The link to a setup */
-#share p { margin: 0 0 .9rem; } #share p:last-child { margin: .9rem 0 0; }
-#share select, #share input { font: inherit; font-size: .9rem; padding: .35rem .5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--fg); }
-#share select { max-width: 100%; }
-.share-link { display: flex; flex-wrap: wrap; gap: .4rem; } .share-link input { flex: 1 1 14rem; min-width: 0; }
-.share-link .primary { min-width: 9.5rem; justify-content: center; background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 
 /* About this demo: a click on the backdrop (the dialog element outside
    .dialog-body) closes it */
@@ -371,7 +365,6 @@ dialog details { margin-top: 0; } #how > summary { margin-right: 2rem; font-size
 .map-row i::after { content: " →"; }
 @media (max-width: 560px) { .map-row { grid-template-columns: 1fr; gap: .2rem; } .map-row i { text-align: center; } .map-row i::after { content: " ↓"; } }
 #basics { margin: .3rem 0 0; } #examples :is(#basics, .example-then) button { margin: .2rem .15rem 0 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .75rem; text-align: left; overflow-wrap: anywhere; }
-#clear { margin-top: .3rem; }
 
 /* tmux' keys, while it has the terminal */
 #tmux-keys { display: none; }
@@ -436,6 +429,9 @@ dialog details { margin-top: 0; } #how > summary { margin-right: 2rem; font-size
 .nodes-end { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; } .nodes-end .hint { flex: 1 1 14rem; margin: 0; font-size: .8rem; }
 .check { display: inline-flex; align-items: center; gap: .35rem; cursor: pointer; white-space: nowrap; font-size: .8rem; }
 .check input { accent-color: var(--accent); margin: 0; width: 1rem; height: 1rem; }
+/* what to try next, under it: one row, to be scrolled */
+.next { flex: none; display: flex; align-items: center; gap: .4rem; padding: .4rem .75rem; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; white-space: nowrap; color: var(--muted); font-size: .8rem; } .next[hidden] { display: none; }
+.next button { flex: none; min-height: 1.9rem; padding: 0 .7rem; border-width: 1px; border-radius: 999px; font: .75rem ui-monospace, SFMono-Regular, Menlo, monospace; }
 .map-area, .list-area, .nodes-area { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: .75rem; }
 .map-area[hidden], .list-area[hidden], .nodes-area[hidden], .map-empty[hidden], .details[hidden], .details [hidden] { display: none; }
 .map-empty { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--muted); font-size: .9rem; }

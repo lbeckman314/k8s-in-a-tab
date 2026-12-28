@@ -13,7 +13,7 @@ enough for Linux running in a web page, compiled to WebAssembly by
 - [K9s](https://k9scli.io), about 60 MB more, downloaded once the cluster is up (or when it first opens, if the browser is set to save data), and a web view with the same keys, which needs no download,
 - your cluster kept in the browser between reloads: objects, volumes and your files, in tens of kilobytes,
 - charts of what the machine and the pods use, and the cluster's events,
-- links to a setup, from its share button: the tab, the theme, the panel and more, and an example to run, as in [`?tab=events&theme=dark&run=broken.yaml`](https://lbeckman314.github.io/k8s-in-a-tab/?tab=events&theme=dark&run=broken.yaml).
+- links to a setup, copied by its share button: the tab, the theme, the panel and more. With `run=` added, a link runs an example too, as in [`?tab=events&theme=dark&run=broken.yaml`](https://lbeckman314.github.io/k8s-in-a-tab/?tab=events&theme=dark&run=broken.yaml).
 
 > [!WARNING]
 > This is an early prototype. It checks who asks and what they may do, but nobody has audited that,

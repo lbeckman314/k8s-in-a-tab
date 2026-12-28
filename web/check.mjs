@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright-core";
+import { commandOf, EXAMPLES } from "./page/examples.js";
 
 const { values: args } = parseArgs({ options: { browser: { type: "string" }, port: { type: "string", default: "8098" } } });
 // without the isolation headers, as on GitHub Pages
@@ -51,7 +52,7 @@ async function open(size) {
     const exec = (line) => page.evaluate((line) => demo.vm.exec("sh", ["-c", line]).then((r) => (r.stdout + r.stderr).trim()), line);
     return { page, phone, until, tab, exec, report };
   };
-  return { newPage, tools, report };
+  return { newPage, tools, report, context };
 }
 const shows = ([which, text]) => {
   const t = globalThis.demo?.[which], b = t?.buffer.active;
@@ -350,6 +351,41 @@ async function ownImage(size) {
   report(/from my image/.test(again), `after a reload the pod runs again${/from my image/.test(again) ? "" : `: ${again}`}`);
 }
 
+// Every example, and the commands to go on with: they are only there once they work
+async function examples(size, list) {
+  const { newPage, tools } = await open(size), { page, phone, until, tab, report } = tools(await newPage());
+  const sh = (line) => page.evaluate((line) => demo.vm.exec("sh", ["-lc", `cd; ${line}`]).then((r) => ({ code: r.exitCode, said: (r.stdout + r.stderr).trim() })), line);
+  const offered = (command) => [...document.querySelectorAll(".view:not([hidden]) .next [data-next]")].some((b) => b.dataset.next === command && b.checkVisibility());
+  await page.goto(url);
+  await until("the cluster is ready for examples", ready);
+  await page.click("#about .dialog-close button");
+  if (phone) await tab("terminal");
+  await page.click("#examples-open");
+  report(await page.evaluate(() => [...document.querySelectorAll("#examples-list .example-then")].every((e) => !e.checkVisibility())), "nothing to go on with before an example runs");
+  await page.click("#examples .dialog-close button");
+  await tab("events");
+  report(await page.evaluate(() => !document.querySelector("#events-view .next").checkVisibility()), "nor on the Events tab");
+  for (const e of list) {
+    const { code, said } = await sh(commandOf(e));
+    report(!code, `${e.file} runs${code ? `: ${said}` : ""}`);
+    for (const [command] of e.then) {
+      await until(`then ${command}`, offered, command);
+      const { code, said } = await sh(command);
+      report(!code && said && !/No resources found|^Error/m.test(said), `works${code ? `: ${said}` : ""}`);
+    }
+    if (e === list[0]) {
+      const [command] = e.then.at(-1);
+      await tab("diagram");
+      await until("the diagram has them too", offered, command);
+      report(await page.evaluate(() => { const n = document.querySelector("#diagram-view .next"); return document.documentElement.scrollWidth <= innerWidth && n.getBoundingClientRect().right <= innerWidth + 1; }), "in a row that fits");
+      if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/next-${size}-${e.file}.png` });
+      await tab("events");
+    }
+    await sh(`kubectl delete --ignore-not-found -f ${e.file}`);
+    await until("they go with the example", (file) => ![...document.querySelectorAll("#events-view .next [data-next]")].some((b) => file.includes(b.dataset.next)), e.then.map(([c]) => c));
+  }
+}
+
 // A setup in a link: made on one page, and opened in a browser that has never been here
 async function link(size) {
   const looks = () => ({
@@ -368,13 +404,12 @@ async function link(size) {
   await page.click("#diagram-view .check input");
   await tab("k9s");
   await page.click('[data-k9s="web"]');
+  await a.context.grantPermissions(["clipboard-read", "clipboard-write"]);
   if (phone) await page.click("#about-open").then(() => page.click("#share-this"));
   else await page.click("#share-open");
-  const plain = await page.inputValue("#share input");
-  await page.selectOption("#share select", "web.yaml");
-  const made = await page.inputValue("#share input"), wanted = await page.evaluate(looks);
-  report(/tab=k9s&diagram=nodes&system=on&k9s=web&(panel=\d+&)?theme=dark&font=16&dog=off&run=web\.yaml$/.test(made) && made === `${plain}&run=web.yaml`, `a link to it: ${made.slice(url.length)}`);
-  report(await page.evaluate(() => { const e = document.querySelector("#share .dialog-body"); return e.scrollWidth <= e.clientWidth + 1; }), "which fits the screen");
+  await first.until("a click copies a link", () => /copied/.test(document.getElementById("toast-text").innerText));
+  const plain = await page.evaluate(() => navigator.clipboard.readText()), made = `${plain}&run=web.yaml`, wanted = await page.evaluate(looks);
+  report(/tab=k9s&diagram=nodes&system=on&k9s=web&(panel=\d+&)?theme=dark&font=16&dog=off$/.test(plain), `the setup is in it: ${plain.slice(url.length)}`);
   await page.close();
 
   const b = await open(size), second = b.tools(await b.newPage());
@@ -397,6 +432,7 @@ async function link(size) {
 
 const ended = await Promise.allSettled([visit("desktop"), visit("phone"), crash(), ownImage("desktop"), ownImage("phone")]);
 ended.push(...await Promise.allSettled([link("desktop"), link("phone")])); // each has a machine, so not all at once
+ended.push(...await Promise.allSettled([examples("desktop", EXAMPLES.slice(0, 5)), examples("phone", EXAMPLES.slice(5))]));
 for (const { reason } of ended) if (reason) { failed = true; console.log("FAILED", reason.message); }
 await browser.close();
 server.kill();
