@@ -228,7 +228,7 @@ function setUpDog() {
   let dog = null, soon;
   const floor = () => {
     const pill = $("toast"); // it walks on top of a message, not over it
-    if (!pill.hidden && (phone.matches ? root.dataset.view === "terminal" && !root.hasAttribute("data-typing") : !$("loading").hidden)) {
+    if (!pill.hidden && (!phone.matches || (root.dataset.view === "terminal" && !root.hasAttribute("data-typing")))) {
       const { left, right, top } = pill.getBoundingClientRect();
       if (right - left > 130) return { left: left + 12, right: right - 12, bottom: top + 1 };
     }
@@ -321,11 +321,24 @@ function setUpDialogs() {
   $("about-skip").checked = kept.get("about") === "skip";
   $("about-skip").onchange = () => kept.set("about", $("about-skip").checked ? "skip" : null);
   globalThis.early?.click(); // chosen before this script was there
-  $("new-cluster").onclick = () => {
-    if ($("new-cluster").dataset.sure) return forget().then(() => location.reload());
-    $("new-cluster").dataset.sure = "1";
-    $("new-cluster").textContent = "Really delete this one?";
-    setTimeout(() => { delete $("new-cluster").dataset.sure; $("new-cluster").textContent = "Start a new cluster"; }, 4000);
+  renews($("new-cluster"), (sure) => { $("new-cluster").textContent = sure ? "Really delete this one?" : "Start a new cluster"; });
+  renews($("renew"), (sure) => {
+    setLabel($("renew"), sure ? "Delete this cluster and start a new one" : "Start a new cluster");
+    if (sure) toast("Press again to delete this cluster and your files, and start a new one.", 5);
+  });
+}
+
+// A button that starts a new cluster in place of this one, when it is pressed twice
+function renews(button, show) {
+  button.onclick = () => {
+    if (loading) return; // there is none yet
+    if (button.dataset.sure) {
+      button.disabled = true;
+      return forget().catch(console.debug).then(() => location.reload());
+    }
+    button.dataset.sure = "1";
+    show(true);
+    setTimeout(() => { delete button.dataset.sure; show(false); }, 5000);
   };
 }
 

@@ -15,4 +15,4 @@ Arranged it the way you like? [Copy a link to it](#button/share-this), to share 
 > **There is no network outside of this tab,** so images can't be downloaded. The cluster has one: `busybox:1.38.0`.
 >
 > **Your cluster is kept in this browser,** its secrets too, and comes back after a reload, when its pods start again.
-> The terminal starts afresh. [Start a new cluster](#button/new-cluster)
+> The terminal starts afresh. [Start a new cluster](#button/new-cluster), here or with the button at the top.

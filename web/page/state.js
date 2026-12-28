@@ -5,7 +5,7 @@ import { onChange } from "./cluster.js";
 
 const NAME = "k8s-in-a-tab", STORE = "state", KEY = "cluster";
 const MOST = 32 * 2 ** 20;
-let vm = null, stopped = false, mine = false;
+let vm = null, stopped = false, mine = false, others = false; // whose the kept one is
 
 async function store(mode, act) {
   const db = await new Promise((ok, fail) => {
@@ -55,7 +55,9 @@ export const keepImage = async (names, file) => {
 export const keptImages = async () => (mine ? store("readonly", (s) => s.getAll(IDBKeyRange.bound("image ", "image!"))) : []);
 export const dropImage = (name) => store("readwrite", (s) => s.delete(`image ${name}`));
 
+// The one that another tab has isn't this one's to forget
 export const forget = async () => {
+  if (others) return;
   stopped = true;
   await store("readwrite", (s) => s.clear()).catch(console.debug);
 };
@@ -65,6 +67,7 @@ export async function keep(machine, toast) {
   vm = machine;
   if (!globalThis.indexedDB) return false;
   if (!await own()) {
+    others = true;
     toast("Another tab has your cluster. This one is new, and won't be kept.", 6);
     return false;
   }

@@ -289,7 +289,7 @@ dialog details p { margin: .4rem 0; }
   }
   .term-box, #side { grid-area: 1 / 1; }
   :root:not([data-view="terminal"]) :is(#terminal, #loading, .commands), :root:is([data-view="k9s"]) #toast, :root[data-view="terminal"] #side { visibility: hidden; }
-  :root:not([data-view="terminal"]) :is(#font-smaller, #font-larger, #dog-toggle) { display: none; } /* they are first, so the others stay where they are */
+  :root:not([data-view="terminal"]) :is(#font-smaller, #font-larger, #dog-toggle, #renew) { display: none; } /* they are first, so the others stay where they are */
   #side { margin-top: calc(env(safe-area-inset-top) + 3.05rem); } /* under the title and tools, which every view has */
 
   /* the pill shows over the diagram too: a workflow that is run there can have to wait */
@@ -550,4 +550,5 @@ table { width: 100%; border-collapse: collapse; } th, td { text-align: left; pad
 #images .own { list-style: none; margin: .4rem 0 0; padding: 0; } #images .own li { padding: .55rem 0; border-top: 1px solid var(--line); }
 [data-drop]::after { content: "Drop it to add the image"; position: fixed; inset: .6rem; z-index: 99; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 1rem;
   background: color-mix(in srgb, var(--bg) 85%, transparent); font-weight: 600; pointer-events: none; }
+#renew[data-sure] { color: #fff; background: #d1242f; border-color: transparent; }
 #dog-toggle[hidden] { display: none; } #dog-toggle[aria-pressed="false"] .icon { opacity: .5; }
